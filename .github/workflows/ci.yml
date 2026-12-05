@@ -66,6 +66,37 @@ jobs:
       - name: TypeScript compiler check
         run: npx tsc --noEmit
 
+  # The dashboard (web/) has its own package.json, so the root jobs never
+  # installed, type-checked or built it. A dependency bump there showed green
+  # while svelte-check found 8 errors (the search inputs' onInput was removed).
+  dashboard:
+    name: Dashboard check & build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Svelte type check
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
   semantic-release-validation:
     name: Validate semantic-release config
     runs-on: ubuntu-latest
