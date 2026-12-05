@@ -19,7 +19,6 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    ignore: []
     cooldown:
       default-days: 7
 
