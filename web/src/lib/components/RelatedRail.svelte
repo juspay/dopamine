@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { getById } from '$lib/data.svelte.js';
-  import { fmtDuration } from '$lib/format.js';
-  import type { IndexRecord } from '$lib/types.js';
+  import { getById } from '#lib/data.svelte.js';
+  import { fmtDuration } from '#lib/format.js';
+  import type { IndexRecord } from '#lib/types.js';
   import { Scroller, Img } from '@juspay/svelte-ui-components';
 
   interface Props {

@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { page } from '$app/stores';
-  import { getVideos, isIndexLoaded } from '$lib/data.svelte.js';
-  import { catColor, catBg } from '$lib/format.js';
-  import VideoGrid from '$lib/components/VideoGrid.svelte';
-  import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
-  import Chip from '$lib/components/Chip.svelte';
-  import Spinner from '$lib/components/Spinner.svelte';
+  import { page } from '$app/state';
+  import { getVideos, isIndexLoaded } from '#lib/data.svelte.js';
+  import { catColor, catBg } from '#lib/format.js';
+  import VideoGrid from '#lib/components/VideoGrid.svelte';
+  import Breadcrumbs from '#lib/components/Breadcrumbs.svelte';
+  import Chip from '#lib/components/Chip.svelte';
+  import Spinner from '#lib/components/Spinner.svelte';
 
   // Decode the category param reactively so navigation between categories works
-  const cat = $derived(decodeURIComponent($page.params.cat ?? ''));
+  const cat = $derived(decodeURIComponent(page.params.cat ?? ''));
 
   // Reactive: all videos filtered to this category
   const items = $derived(getVideos().filter((v) => v.category === cat));

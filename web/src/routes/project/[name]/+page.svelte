@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { page } from '$app/stores';
-  import { getVideos, isIndexLoaded, loadBriefs, getBriefs, getById } from '$lib/data.svelte.js';
-  import { isExploratory } from '$lib/types.js';
-  import VideoGrid from '$lib/components/VideoGrid.svelte';
-  import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
-  import Spinner from '$lib/components/Spinner.svelte';
+  import { page } from '$app/state';
+  import { getVideos, isIndexLoaded, loadBriefs, getBriefs, getById } from '#lib/data.svelte.js';
+  import { isExploratory } from '#lib/types.js';
+  import VideoGrid from '#lib/components/VideoGrid.svelte';
+  import Breadcrumbs from '#lib/components/Breadcrumbs.svelte';
+  import Spinner from '#lib/components/Spinner.svelte';
 
-  const name = $derived(decodeURIComponent($page.params.name ?? ''));
+  const name = $derived(decodeURIComponent(page.params.name ?? ''));
 
   $effect(() => { loadBriefs(); });
 

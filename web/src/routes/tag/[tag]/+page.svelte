@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { page } from '$app/stores';
-  import { getVideos, isIndexLoaded } from '$lib/data.svelte.js';
-  import VideoGrid from '$lib/components/VideoGrid.svelte';
-  import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
-  import Spinner from '$lib/components/Spinner.svelte';
+  import { page } from '$app/state';
+  import { getVideos, isIndexLoaded } from '#lib/data.svelte.js';
+  import VideoGrid from '#lib/components/VideoGrid.svelte';
+  import Breadcrumbs from '#lib/components/Breadcrumbs.svelte';
+  import Spinner from '#lib/components/Spinner.svelte';
 
-  const tag = $derived(decodeURIComponent($page.params.tag ?? ''));
+  const tag = $derived(decodeURIComponent(page.params.tag ?? ''));
 
   const all = $derived(getVideos());
   const loaded = $derived(isIndexLoaded());

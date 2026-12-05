@@ -1,7 +1,7 @@
 <script lang="ts">
   import Chip from './Chip.svelte';
   import { goto } from '$app/navigation';
-  import { catColor, catBg } from '$lib/format.js';
+  import { catColor, catBg } from '#lib/format.js';
 
   interface Props {
     cat: string;

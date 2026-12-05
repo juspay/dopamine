@@ -8,7 +8,7 @@
    * kept visually distinct, because a panel that pre-fills the guess as if it
    * were the answer would harvest agreement instead of judgement.
    */
-  import { getLabel, isReviewed, setNote, setTags, setVerdict, toggleProject } from '$lib/labels.svelte.js';
+  import { getLabel, isReviewed, setNote, setTags, setVerdict, toggleProject } from '#lib/labels.svelte.js';
 
   interface Props {
     id: string;

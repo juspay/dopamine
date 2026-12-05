@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { IndexRecord } from '$lib/types.js';
+  import type { IndexRecord } from '#lib/types.js';
   import VideoCard from './VideoCard.svelte';
   import EmptyState from './EmptyState.svelte';
 

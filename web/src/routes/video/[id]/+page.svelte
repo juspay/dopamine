@@ -1,23 +1,23 @@
 <script lang="ts">
-  import { page } from '$app/stores';
-  import { loadDetail } from '$lib/data.svelte.js';
-  import { fmtDate, fmtNumber, fmtDuration, igUrl, sourceLabel, thinReasonLabel } from '$lib/format.js';
-  import type { VideoDetail, LinkItem } from '$lib/types.js';
+  import { page } from '$app/state';
+  import { loadDetail } from '#lib/data.svelte.js';
+  import { fmtDate, fmtNumber, fmtDuration, igUrl, sourceLabel, thinReasonLabel } from '#lib/format.js';
+  import type { VideoDetail, LinkItem } from '#lib/types.js';
 
-  import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
-  import CreatorLink from '$lib/components/CreatorLink.svelte';
-  import CategoryChip from '$lib/components/CategoryChip.svelte';
-  import TagChip from '$lib/components/TagChip.svelte';
-  import ProjectChip from '$lib/components/ProjectChip.svelte';
-  import SectionNav from '$lib/components/SectionNav.svelte';
-  import ActionableItem from '$lib/components/ActionableItem.svelte';
-  import VerificationBadge from '$lib/components/VerificationBadge.svelte';
-  import RelatedRail from '$lib/components/RelatedRail.svelte';
-  import Spinner from '$lib/components/Spinner.svelte';
-  import EmptyState from '$lib/components/EmptyState.svelte';
+  import Breadcrumbs from '#lib/components/Breadcrumbs.svelte';
+  import CreatorLink from '#lib/components/CreatorLink.svelte';
+  import CategoryChip from '#lib/components/CategoryChip.svelte';
+  import TagChip from '#lib/components/TagChip.svelte';
+  import ProjectChip from '#lib/components/ProjectChip.svelte';
+  import SectionNav from '#lib/components/SectionNav.svelte';
+  import ActionableItem from '#lib/components/ActionableItem.svelte';
+  import VerificationBadge from '#lib/components/VerificationBadge.svelte';
+  import RelatedRail from '#lib/components/RelatedRail.svelte';
+  import Spinner from '#lib/components/Spinner.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
   import { Progress } from '@juspay/svelte-ui-components';
 
-  const id = $derived(decodeURIComponent($page.params.id ?? ''));
+  const id = $derived(decodeURIComponent(page.params.id ?? ''));
 
   let detail = $state<VideoDetail | null>(null);
   let loading = $state(true);

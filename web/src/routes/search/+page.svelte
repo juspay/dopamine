@@ -1,20 +1,20 @@
 <script lang="ts">
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import {
     getVideos,
     getTools,
     isIndexLoaded,
     loadTools
-  } from '$lib/data.svelte.js';
-  import type { IndexRecord, ToolRecord } from '$lib/types.js';
-  import VideoGrid from '$lib/components/VideoGrid.svelte';
-  import CreatorLink from '$lib/components/CreatorLink.svelte';
-  import TagChip from '$lib/components/TagChip.svelte';
-  import CategoryChip from '$lib/components/CategoryChip.svelte';
-  import Spinner from '$lib/components/Spinner.svelte';
-  import EmptyState from '$lib/components/EmptyState.svelte';
-  import SearchBox from '$lib/components/SearchBox.svelte';
+  } from '#lib/data.svelte.js';
+  import type { IndexRecord, ToolRecord } from '#lib/types.js';
+  import VideoGrid from '#lib/components/VideoGrid.svelte';
+  import CreatorLink from '#lib/components/CreatorLink.svelte';
+  import TagChip from '#lib/components/TagChip.svelte';
+  import CategoryChip from '#lib/components/CategoryChip.svelte';
+  import Spinner from '#lib/components/Spinner.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import SearchBox from '#lib/components/SearchBox.svelte';
 
   // Load tools once on mount
   $effect(() => {
@@ -22,7 +22,7 @@
   });
 
   // Reactive query from URL
-  const q = $derived($page.url.searchParams.get('q') ?? '');
+  const q = $derived(page.url.searchParams.get('q') ?? '');
   const ql = $derived(q.toLowerCase().trim());
 
   // All source data — reactive once loaded

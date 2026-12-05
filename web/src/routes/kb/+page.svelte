@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { getVideos, isIndexLoaded, loadDetail } from '$lib/data.svelte.js';
-  import type { VideoDetail } from '$lib/types.js';
-  import { fmtDate } from '$lib/format.js';
-  import CreatorLink from '$lib/components/CreatorLink.svelte';
-  import CategoryChip from '$lib/components/CategoryChip.svelte';
-  import TagChip from '$lib/components/TagChip.svelte';
-  import EmptyState from '$lib/components/EmptyState.svelte';
-  import Spinner from '$lib/components/Spinner.svelte';
+  import { getVideos, isIndexLoaded, loadDetail } from '#lib/data.svelte.js';
+  import type { VideoDetail } from '#lib/types.js';
+  import { fmtDate } from '#lib/format.js';
+  import CreatorLink from '#lib/components/CreatorLink.svelte';
+  import CategoryChip from '#lib/components/CategoryChip.svelte';
+  import TagChip from '#lib/components/TagChip.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import Spinner from '#lib/components/Spinner.svelte';
   import { Input } from '@juspay/svelte-ui-components';
 
   // ── Data ──────────────────────────────────────────────────────────────────
@@ -74,7 +74,7 @@
         placeholder="Filter by title, category, creator, or tag…"
         addFocusColor={true}
         autoComplete="off"
-        onInput={(val) => { query = val; }}
+        oninput={(val) => { query = val; }}
         classes="kb-search-input"
       />
     </div>

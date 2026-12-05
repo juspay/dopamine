@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { loadTools, getTools } from '$lib/data.svelte.js';
-  import CategoryChip from '$lib/components/CategoryChip.svelte';
-  import VerificationBadge from '$lib/components/VerificationBadge.svelte';
-  import Spinner from '$lib/components/Spinner.svelte';
-  import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+  import { loadTools, getTools } from '#lib/data.svelte.js';
+  import CategoryChip from '#lib/components/CategoryChip.svelte';
+  import VerificationBadge from '#lib/components/VerificationBadge.svelte';
+  import Spinner from '#lib/components/Spinner.svelte';
+  import Breadcrumbs from '#lib/components/Breadcrumbs.svelte';
   import { Table, Pill, EmptyState, Select, Input } from '@juspay/svelte-ui-components';
   import type { JSONValue } from 'type-decoder';
   import type { SelectItem } from '@juspay/svelte-ui-components';
@@ -20,10 +20,10 @@
   const tools = $derived(getTools());
 
   // Filter state derived from URL params
-  const urlStatus = $derived($page.url.searchParams.get('status') ?? 'all');
-  const typeFilter = $derived($page.url.searchParams.get('type') ?? 'all');
-  const catFilter = $derived($page.url.searchParams.get('cat') ?? 'all');
-  const textFilter = $derived($page.url.searchParams.get('q') ?? '');
+  const urlStatus = $derived(page.url.searchParams.get('status') ?? 'all');
+  const typeFilter = $derived(page.url.searchParams.get('type') ?? 'all');
+  const catFilter = $derived(page.url.searchParams.get('cat') ?? 'all');
+  const textFilter = $derived(page.url.searchParams.get('q') ?? '');
 
   // SUI Select expects value as string[] — wrap single filter values
   const statusValue = $derived([urlStatus]);
@@ -112,13 +112,13 @@
   );
 
   function setParam(key: string, value: string) {
-    const params = new URLSearchParams($page.url.searchParams.toString());
+    const params = new URLSearchParams(page.url.searchParams.toString());
     if (value === 'all' || value === '') {
       params.delete(key);
     } else {
       params.set(key, value);
     }
-    goto(`/tools?${params.toString()}`, { replaceState: true, keepFocus: true });
+    goto(`/tools?${params.toString()}`, { replace: true, reset: false });
   }
 
   function onSearchInput(q: string) {
@@ -182,7 +182,7 @@
         <Input
           value={textFilter}
           placeholder="Search tools…"
-          onInput={(v) => onSearchInput(v)}
+          oninput={(v) => onSearchInput(v)}
           classes="tools-search-input"
         />
       </div>

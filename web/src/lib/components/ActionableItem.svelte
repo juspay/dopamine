@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ActionableItem as ActionableItemType } from '$lib/types.js';
+  import type { ActionableItem as ActionableItemType } from '#lib/types.js';
   import { Accordion, Pill, Snippet } from '@juspay/svelte-ui-components';
 
   interface Props {
