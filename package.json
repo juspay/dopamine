@@ -74,7 +74,7 @@
     "*.json": ["biome format --write --no-errors-on-unmatched"]
   },
   "dependencies": {
-    "@juspay/neurolink": "^12.49.14",
+    "@juspay/neurolink": "^13.16.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/compression": "^1.8.1",
     "chrome-remote-interface": "^0.34.0",
