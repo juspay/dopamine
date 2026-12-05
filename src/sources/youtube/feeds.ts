@@ -23,7 +23,11 @@ const PLACEHOLDER_TITLES = new Set(["Deleted video", "Private video", "[Deleted 
  * Every feed's videos in feed order; a video in two feeds is listed once, where it first
  * appears. A failing feed is skipped with a log line. All feeds failing is the source failing.
  */
-export async function collectFeeds(feeds: FeedSource[], log: Log = console.error): Promise<YtVideoRaw[]> {
+export async function collectFeeds(
+  feeds: FeedSource[],
+  log: Log = console.error,
+  signIn: { ref: string; command: string } = { ref: "youtube:main", command: "npm run youtube:auth" },
+): Promise<YtVideoRaw[]> {
   const out = new Map<string, YtVideoRaw>();
   let failed = 0;
   let listed = 0;
@@ -35,7 +39,7 @@ export async function collectFeeds(feeds: FeedSource[], log: Log = console.error
     } catch (err) {
       failed++;
       const message = String(err instanceof Error ? err.message : err).split("\n")[0];
-      log(`[youtube] feed "${feed.name}" failed: ${message}`);
+      log(`[${signIn.ref}] feed "${feed.name}" failed: ${message}`);
       if (LOGIN_FAILURE.test(message)) loginError ??= message;
       continue;
     }
@@ -46,15 +50,15 @@ export async function collectFeeds(feeds: FeedSource[], log: Log = console.error
       out.set(v.id, v);
     }
   }
-  // A skipped feed is not a success: liked videos failing while Watch Later is merely
-  // unconfigured must still count as the source failing, or an expired token goes unnoticed.
-  if (failed > 0 && listed === 0) throw new Error("Every YouTube feed failed; see the lines above.");
   // A rejected login never fixes itself, so the source fails (and alerts) even when another
   // feed still works: on 2026-11-27 the liked feed failed with invalid_grant for days while
   // Watch Later kept the source looking healthy. The other feeds are listed again next run.
   if (loginError) {
-    throw new Error(`YouTube login rejected (${loginError}); run: npm run youtube:auth`);
+    throw new Error(`YouTube login rejected for ${signIn.ref} (${loginError}); run: ${signIn.command}`);
   }
+  // A skipped feed is not a success: liked videos failing while Watch Later is merely
+  // unconfigured must still count as the source failing, or an expired token goes unnoticed.
+  if (failed > 0 && listed === 0) throw new Error("Every YouTube feed failed; see the lines above.");
   return [...out.values()];
 }
 
@@ -114,6 +118,8 @@ export interface WatchLaterDeps {
   run: ExecRunner;
   cookiesFile?: string;
   sourceAddress?: string;
+  /** The account ref for log lines, e.g. `youtube:work`. */
+  ref?: string;
   /** Permission bits of the cookie file, or null when it does not exist. */
   statMode(path: string): Promise<number | null>;
   log?: Log;
@@ -130,14 +136,14 @@ export function makeWatchLaterFeed(d: WatchLaterDeps): FeedSource {
   const log = d.log ?? console.error;
   let cached: Promise<YtVideoRaw[] | null> | undefined;
   const skip = (why: string): null => {
-    log(`[youtube] Watch Later skipped: ${why}`);
+    log(`[${d.ref ?? "youtube"}] Watch Later skipped: ${why}`);
     return null;
   };
   const fetchOnce = async (): Promise<YtVideoRaw[] | null> => {
     if (!d.cookiesFile) return skip("YT_COOKIES_FILE is not set");
     const mode = await d.statMode(d.cookiesFile);
-    if (mode === null) return skip("the cookie file is missing");
-    if ((mode & 0o077) !== 0) return skip("the cookie file is readable by others (chmod 600 it)");
+    if (mode === null) return skip(`the cookie file is missing: ${d.cookiesFile}`);
+    if ((mode & 0o077) !== 0) return skip(`the cookie file is readable by others (chmod 600 ${d.cookiesFile})`);
     try {
       const { stdout } = await d.run("yt-dlp", buildWatchLaterArgs(d.cookiesFile, d.sourceAddress));
       return parseFlatPlaylist(stdout);

@@ -15,20 +15,20 @@ import { SOURCE_KINDS, type SourceKind } from "../types/index.js";
 import {
   type AccountEntry,
   AccountsFileError,
+  LOGIN_URL,
   MULTI_ACCOUNT_SOURCES,
   accountRef,
   loadAccounts,
   nextFreePort,
   parseAccounts,
+  signInCommand,
+  suffixedPath,
 } from "./accounts.js";
 import { type HealthFile, loadAllHealth } from "./health.js";
 
-const execFileAsync = promisify(execFile);
+export { signInCommand };
 
-const LOGIN_URL = {
-  instagram: "https://www.instagram.com/accounts/login/",
-  x: "https://x.com/i/flow/login",
-} as const;
+const execFileAsync = promisify(execFile);
 
 export function addAccount(
   all: AccountEntry[],
@@ -51,18 +51,13 @@ export function addAccount(
     entry.profileDir = path.join(os.homedir(), `.dopamine-x-profile-${id}`);
     entry.port = nextFreePort(all, "x");
   } else {
-    entry.cookiesFile = path.join(os.homedir(), ".dopamine", `yt-cookies-${id}.txt`);
+    entry.cookiesFile = CONFIG.YT_COOKIES_FILE
+      ? suffixedPath(CONFIG.YT_COOKIES_FILE, id)
+      : path.join(os.homedir(), ".dopamine", `yt-cookies-${id}.txt`);
   }
   const result = [...all, entry];
   parseAccounts({ accounts: result });
   return result;
-}
-
-export function signInCommand(entry: AccountEntry): string {
-  if (entry.source === "youtube") {
-    return entry.id === "main" ? "npm run youtube:auth" : `npm run youtube:auth -- --account ${entry.id}`;
-  }
-  return `open -na "Google Chrome" --args --user-data-dir=${entry.profileDir} ${LOGIN_URL[entry.source]}`;
 }
 
 export function formatAccountList(all: AccountEntry[], health: HealthFile): string {
@@ -102,6 +97,7 @@ async function main(argv: string[]): Promise<void> {
     const entry = next[next.length - 1];
     if (source === "youtube") {
       console.log(`Sign in with: ${signInCommand(entry)}`);
+      console.log(`Export this account's YouTube cookies to: ${entry.cookiesFile}`);
     } else {
       await execFileAsync("open", [
         "-na",
