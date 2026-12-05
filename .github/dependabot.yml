@@ -13,12 +13,20 @@ updates:
     commit-message:
       prefix: "deps"
       include: "scope"
+    # One PR for every minor/patch bump and one for every security fix, instead of one PR
+    # per package (29 arrived on 5 Dec 2026). Majors stay separate: each needs its own migration.
     groups:
-      development-dependencies:
-        dependency-type: "development"
+      minor-and-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
         update-types:
           - "minor"
           - "patch"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
     cooldown:
       default-days: 7
 
@@ -35,6 +43,18 @@ updates:
     commit-message:
       prefix: "deps"
       include: "scope"
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
     cooldown:
       default-days: 7
 
