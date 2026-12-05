@@ -1,6 +1,8 @@
 /** Mirrors the shape written by collect_metadata.py */
 export interface MetadataEntry {
   pk: string;
+  /** Sorted refs of the owner's accounts that saved this item, e.g. "instagram:main". */
+  accounts?: string[];
   code: string;
   media_type: number;
   taken_at: string | null;
@@ -88,6 +90,8 @@ export interface AcquiredAssets {
  */
 export interface SourceItem {
   id: string;
+  /** Sorted refs of the owner's accounts that saved this item, e.g. "youtube:work". */
+  accounts?: string[];
   source: SourceKind;
   content_type: ContentType;
   title: string | null;

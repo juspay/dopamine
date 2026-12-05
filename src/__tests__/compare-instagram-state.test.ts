@@ -93,4 +93,14 @@ describe("compareInstagramState", () => {
     await fs.writeFile(path.join(after, "triage.json"), "{ not json", "utf8");
     expect((await compareInstagramState(before, after)).removed).toEqual(["triage.json:a_1", "triage.json:b_2"]);
   });
+
+  it("ignores the accounts tag the backfill adds to metadata records", async () => {
+    await seed(before);
+    await seed(after);
+    await put(after, "metadata.json", [
+      { pk: "1", code: "c1", accounts: ["instagram:main"] },
+      { pk: "2", code: "c2", accounts: ["instagram:main"] },
+    ]);
+    expect(await compareInstagramState(before, after)).toMatchObject({ changed: [], removed: [], ok: true });
+  });
 });

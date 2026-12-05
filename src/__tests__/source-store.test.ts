@@ -125,3 +125,32 @@ describe("loadItemIndex", () => {
     expect((await loadItemIndex({ metadata: metadataPath, store: storePath })).size).toBe(0);
   });
 });
+
+describe("ingestSourceItems accounts", () => {
+  const stored = async (): Promise<SourceItem> => (await readStore()).youtube_a;
+
+  it("unions account refs, is idempotent, and keeps the list when the item has none", async () => {
+    await fs.writeFile(storePath, JSON.stringify({ youtube_a: item("youtube_a", { accounts: ["youtube:main"] }) }));
+    const batch = [item("youtube_a", { accounts: ["youtube:work"] })];
+    await ingestSourceItems(batch, storePath);
+    expect((await stored()).accounts).toEqual(["youtube:main", "youtube:work"]);
+    const before = await fs.readFile(storePath, "utf8");
+    await ingestSourceItems(batch, storePath);
+    expect(await fs.readFile(storePath, "utf8")).toBe(before);
+    await ingestSourceItems([item("youtube_a")], storePath);
+    expect((await stored()).accounts).toEqual(["youtube:main", "youtube:work"]);
+  });
+
+  it("folds a duplicate id inside one batch", async () => {
+    await ingestSourceItems(
+      [item("youtube_a", { accounts: ["youtube:main"] }), item("youtube_a", { accounts: ["youtube:work"] })],
+      storePath,
+    );
+    expect((await stored()).accounts).toEqual(["youtube:main", "youtube:work"]);
+  });
+
+  it("leaves accounts absent when neither side has a list", async () => {
+    await ingestSourceItems([item("youtube_a")], storePath);
+    expect("accounts" in (await stored())).toBe(false);
+  });
+});

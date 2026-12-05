@@ -2,6 +2,7 @@
 import { CONFIG } from "../pipeline/config.js";
 import { loadState, writeJsonAtomic } from "../pipeline/state.js";
 import type { MetadataEntry, SourceItem } from "../types/index.js";
+import { mergeAccounts } from "./accounts.js";
 import { igMetadataToSourceItem } from "./instagram/map.js";
 
 /** Non-Instagram items by id. Instagram stays in metadata.json, in its own shape. */
@@ -15,9 +16,16 @@ function isSourceItem(raw: unknown): raw is SourceItem {
   return typeof raw === "object" && raw !== null && "source" in raw && "id" in raw;
 }
 
+/** `item` with `accounts` set to the union of both lists; absent when both are empty. */
+function withAccounts(item: SourceItem, other: readonly string[] | undefined): SourceItem {
+  const { accounts: _own, ...rest } = item;
+  const accounts = mergeAccounts(other, item.accounts);
+  return accounts.length > 0 ? { ...rest, accounts } : rest;
+}
+
 /**
- * Union `batch` into the non-Instagram store, keyed by id. New wins, absent ids are
- * kept, and a second call with the same batch changes nothing. Instagram items are
+ * Union `batch` into the non-Instagram store, keyed by id. New wins (except `accounts`, a
+ * union), absent ids are kept, and a second call with the same batch changes nothing. Instagram items are
  * never written here: their records stay in metadata.json.
  */
 export async function ingestSourceItems(
@@ -32,7 +40,7 @@ export async function ingestSourceItems(
       skipped++;
       continue;
     }
-    incoming.set(item.id, item);
+    incoming.set(item.id, withAccounts(item, incoming.get(item.id)?.accounts));
   }
   const next: SourceItemStore = { ...store };
   let added = 0;
@@ -40,7 +48,7 @@ export async function ingestSourceItems(
   for (const [id, item] of incoming) {
     if (id in store) updated++;
     else added++;
-    next[id] = item;
+    next[id] = withAccounts(item, store[id]?.accounts);
   }
   await writeJsonAtomic(storePath, next);
   return { added, updated, skipped, total: Object.keys(next).length };

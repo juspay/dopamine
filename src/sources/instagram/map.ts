@@ -16,5 +16,6 @@ export function igMetadataToSourceItem(m: MetadataEntry): SourceItem {
     published_at: m.taken_at,
     duration_seconds: null,
     ig: m,
+    ...(m.accounts ? { accounts: m.accounts } : {}),
   };
 }

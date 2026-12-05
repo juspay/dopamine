@@ -3,7 +3,15 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { alertFailing, failingSources, loadHealth, recordSourceRun, saveHealth } from "../sources/health.js";
+import {
+  alertFailing,
+  failingSources,
+  loadAllHealth,
+  loadHealth,
+  migrateHealthKeys,
+  recordSourceRun,
+  saveHealth,
+} from "../sources/health.js";
 
 const HOUR = 3_600_000;
 const T0 = new Date("2026-10-18T00:00:00Z");
@@ -95,10 +103,68 @@ describe("loadHealth and saveHealth", () => {
   it("round-trips and reads a missing or corrupt file as empty", async () => {
     const p = path.join(dir, "source_health.json");
     expect(await loadHealth(p)).toEqual({});
-    const h = recordSourceRun({}, "youtube", { ok: true }, T0);
+    const h = recordSourceRun({}, "youtube:main", { ok: true }, T0);
     await saveHealth(h, p);
     expect(await loadHealth(p)).toEqual(h);
     await fs.writeFile(p, "[oops", "utf8");
     expect(await loadHealth(p)).toEqual({});
+  });
+});
+
+describe("per-account health", () => {
+  const rec = (error: string | null, success: string | null = null) => ({
+    last_success: success,
+    last_failure: null,
+    last_error: error,
+    failing_since: null,
+  });
+
+  it("migrates a bare source key to its :main account, idempotently", () => {
+    const once = migrateHealthKeys({ youtube: rec("a") });
+    expect(once).toEqual({ "youtube:main": rec("a") });
+    expect(migrateHealthKeys(once)).toEqual(once);
+  });
+
+  it("lets the :main record win over a bare key", () => {
+    expect(migrateHealthKeys({ youtube: rec("A"), "youtube:main": rec("B") })).toEqual({ "youtube:main": rec("B") });
+  });
+
+  it("names the failing account", () => {
+    let h = recordSourceRun({}, "youtube:main", { ok: true }, T0);
+    h = recordSourceRun(h, "youtube:work", { ok: false, error: "x" }, T0);
+    expect(failingSources(h, at(25))).toEqual(["youtube:work"]);
+  });
+
+  describe("on disk", () => {
+    let dir: string;
+    beforeEach(async () => {
+      dir = await fs.mkdtemp(path.join(os.tmpdir(), "health-acct-"));
+    });
+    afterEach(async () => {
+      await fs.rm(dir, { recursive: true, force: true });
+    });
+
+    it("loadHealth migrates on read", async () => {
+      const f = path.join(dir, "h.json");
+      await fs.writeFile(f, JSON.stringify({ x: rec("e") }));
+      expect(await loadHealth(f)).toEqual({ "x:main": rec("e") });
+    });
+
+    it("loadAllHealth merges both files, tolerates a missing harvest file, newest record wins", async () => {
+      const a = path.join(dir, "a.json");
+      const b = path.join(dir, "b.json");
+      await fs.writeFile(
+        a,
+        JSON.stringify({ "x:main": rec("old", "2026-01-01T00:00:00Z"), "youtube:main": rec(null) }),
+      );
+      expect(await loadAllHealth(a, b)).toEqual({
+        "x:main": rec("old", "2026-01-01T00:00:00Z"),
+        "youtube:main": rec(null),
+      });
+      await fs.writeFile(b, JSON.stringify({ "x:main": rec("new", "2026-02-01T00:00:00Z"), "x:work": rec(null) }));
+      const all = await loadAllHealth(a, b);
+      expect(all["x:main"].last_error).toBe("new");
+      expect(Object.keys(all).sort()).toEqual(["x:main", "x:work", "youtube:main"]);
+    });
   });
 });

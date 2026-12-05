@@ -23,9 +23,10 @@ import { runResearchAgent } from "../agents/researcher.js";
 import { runVerifierAgent } from "../agents/verifier.js";
 
 import { runDigestAgent } from "../agents/digest.js";
-import { runProjectMapper } from "../agents/project-mapper.js";
 import { runProjectBriefAgent } from "../agents/project-brief.js";
+import { runProjectMapper } from "../agents/project-mapper.js";
 import { runTriageAgent } from "../agents/triage.js";
+import { startProxyForAllTraffic } from "../net/egress.js";
 import { CONFIG } from "../pipeline/config.js";
 import { type LaneItem, acquireAll } from "../pipeline/lanes.js";
 import {
@@ -39,18 +40,26 @@ import {
   settleAcquire,
 } from "../pipeline/source-policy.js";
 import { loadState } from "../pipeline/state.js";
-import { isAiUnavailable } from "../utils/rate-limit.js";
-import { startProxyForAllTraffic } from "../net/egress.js";
 import { runSearchIndexer } from "../search/indexer.js";
+import { accountRef } from "../sources/accounts.js";
 import { loadLedger, saveLedger } from "../sources/attempts.js";
-import { type SourceOutcome, alertFailing, loadHealth, saveHealth } from "../sources/health.js";
+import { backfillAccounts } from "../sources/backfill-accounts.js";
+import {
+  type SourceOutcome,
+  alertFailing,
+  failingSources,
+  loadAllHealth,
+  loadHealth,
+  saveHealth,
+} from "../sources/health.js";
 import { igMetadataToSourceItem } from "../sources/instagram/map.js";
 import { getEnabledCollectors } from "../sources/registry.js";
 import { loadDoneIds } from "../sources/select.js";
 import { ingestSourceItems, loadItemIndex } from "../sources/store.js";
 import type { MetadataEntry, SourceItem, SourceKind } from "../types/index.js";
 import { getLogger } from "../utils/logger.js";
-import { resetMetrics, type StepCounts } from "../utils/metrics.js";
+import { type StepCounts, resetMetrics } from "../utils/metrics.js";
+import { isAiUnavailable } from "../utils/rate-limit.js";
 
 // ---------------------------------------------------------------------------
 // Pipeline step definition
@@ -146,9 +155,10 @@ export async function runFullPipeline(options: PipelineOptions = {}): Promise<vo
   let collectionRan = false;
   // How each non-Instagram source did this run, folded into source_health.json after acquisition.
   const sourceOutcomes = new Map<string, SourceOutcome>();
-  const noteOutage = (source: string, error: string): void => {
-    if (sourceOutcomes.get(source)?.ok === false) return;
-    sourceOutcomes.set(source, { ok: false, error });
+  const noteOutage = (source: SourceKind, error: string): void => {
+    const ref = accountRef(source, "main");
+    if (sourceOutcomes.get(ref)?.ok === false) return;
+    sourceOutcomes.set(ref, { ok: false, error });
   };
   const policyDeps = async () => ({
     now: new Date(),
@@ -160,20 +170,30 @@ export async function runFullPipeline(options: PipelineOptions = {}): Promise<vo
   });
 
   const runCollectionStep = async (): Promise<StepCounts> => {
+    const tagged = await backfillAccounts();
+    if (tagged.metadata + tagged.store > 0) {
+      console.log(`  [accounts] tagged ${tagged.metadata + tagged.store} untagged item(s) with their main account`);
+    }
     const collectors = getEnabledCollectors(CONFIG.SOURCES);
     console.log(`\n=== Collection — ${collectors.map((c) => c.source).join(", ")} ===`);
     const collected = await Promise.all(
       collectors.map(async (c) => {
         try {
           const items = await c.collect();
-          if (c.source !== "instagram") sourceOutcomes.set(c.source, { ok: true });
+          if (c.source !== "instagram") {
+            const perAccount =
+              c.accountOutcomes?.() ?? new Map([[accountRef(c.source, "main"), { ok: true } as SourceOutcome]]);
+            for (const [ref, outcome] of perAccount) {
+              if (!ref.startsWith("instagram:")) sourceOutcomes.set(ref, outcome);
+            }
+          }
           return items;
         } catch (err) {
           // Instagram failing fails the step, as it always has; another source must not take it down.
           if (c.source === "instagram") throw err;
           const error = String(err).split("\n")[0];
           console.error(`  [sources] ${c.source} collection failed: ${error}`);
-          sourceOutcomes.set(c.source, { ok: false, error });
+          sourceOutcomes.set(accountRef(c.source, "main"), { ok: false, error });
           return [];
         }
       }),
@@ -232,9 +252,10 @@ export async function runFullPipeline(options: PipelineOptions = {}): Promise<vo
     }
     if (items.some((i) => i.source !== "instagram")) await saveLedger(ledgerRef.current);
     if (sourceOutcomes.size > 0) {
-      const { health, failing } = finishSourceRun(sourceOutcomes, { health: await loadHealth(), now: new Date() });
+      const now = new Date();
+      const { health } = finishSourceRun(sourceOutcomes, { health: await loadHealth(), now });
       await saveHealth(health);
-      await alertFailing(failing);
+      await alertFailing(failingSources(await loadAllHealth(), now));
     }
     console.log(`\n=== Acquisition — ${laneItems.length}/${items.length} item(s) acquired ===`);
     return { processed: laneItems.length, skipped: items.length - laneItems.length };

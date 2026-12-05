@@ -40,4 +40,8 @@ describe("igMetadataToSourceItem", () => {
     expect(item.id).toBe("_3895043733795754636.mp4");
     expect(item.author).toBeNull();
   });
+
+  it("copies the account refs", () => {
+    expect(igMetadataToSourceItem({ ...FIXTURE, accounts: ["instagram:main"] }).accounts).toEqual(["instagram:main"]);
+  });
 });

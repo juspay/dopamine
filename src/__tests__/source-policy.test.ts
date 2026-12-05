@@ -13,6 +13,7 @@ import {
   settleAcquire,
 } from "../pipeline/source-policy.js";
 import { type AttemptLedger, MAX_FAILURES, recordFailure } from "../sources/attempts.js";
+import type { SourceOutcome } from "../sources/health.js";
 import { type SourceCollector, SourceUnavailableError } from "../sources/types.js";
 import type { SourceItem, SourceKind } from "../types/index.js";
 
@@ -299,6 +300,18 @@ describe("finishSourceRun", () => {
     });
     expect(later.failing).toEqual(["youtube"]);
     expect(later.health.youtube.last_error).toBe("blocked");
+  });
+
+  it("records every account's outcome under its own key", () => {
+    const r = finishSourceRun(
+      new Map<string, SourceOutcome>([
+        ["youtube:main", { ok: true }],
+        ["youtube:work", { ok: false, error: "no login" }],
+      ]),
+      { health: {}, now: NOW },
+    );
+    expect(Object.keys(r.health).sort()).toEqual(["youtube:main", "youtube:work"]);
+    expect(r.health["youtube:work"].last_error).toBe("no login");
   });
 
   it("does nothing when no non-instagram source ran", () => {

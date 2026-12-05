@@ -85,6 +85,9 @@ export const CONFIG = {
   /** Liked music is left out of YouTube collection unless this is set. */
   YOUTUBE_INCLUDE_MUSIC: /^(1|true|yes)$/i.test(process.env.YOUTUBE_INCLUDE_MUSIC ?? ""),
 
+  /** Git-ignored list of the owner's accounts per source; absent means one `main` each. */
+  ACCOUNTS_FILE: path.resolve("accounts.json"),
+
   STATE: {
     METADATA: path.resolve("videos", "metadata.json"),
     METADATA_INCOMING: path.resolve("videos", "metadata.incoming.json"),
@@ -96,6 +99,8 @@ export const CONFIG = {
     X_INCOMING: path.resolve("videos", "x_incoming.json"),
     /** The X harvester's last run and any cool-off. Written only by the harvester. */
     X_HARVEST_STATUS: path.resolve("videos", "x_harvest_status.json"),
+    /** Health of the harvesters' accounts. Written only by the harvesters. */
+    HARVEST_HEALTH: path.resolve("videos", "harvest_health.json"),
     /** Non-Instagram items (id -> SourceItem). Written only by the pipeline. */
     SOURCE_ITEMS: path.resolve("videos", "source_items.json"),
     /** Per-item failure/empty ledger for non-Instagram items. */
