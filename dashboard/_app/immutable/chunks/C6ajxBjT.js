@@ -1,4 +1,4 @@
-import { $ as e, I as t, et as n } from "./BZ84wCgC.js";
+import { B as e, at as t, ot as n } from "./CEmUP5mX.js";
 var r = n(null),
   i = n(null),
   a = n(null),
@@ -18,41 +18,41 @@ async function p(e) {
   }
 }
 function m() {
-  return t(r) ? Promise.resolve(t(r)) : s || ((s = p(`/data/index.json`).then((n) => (n && e(r, n, !0), t(r)))), s);
+  return e(r) ? Promise.resolve(e(r)) : s || ((s = p(`/data/index.json`).then((n) => (n && t(r, n, !0), e(r)))), s);
 }
 function h() {
-  return t(r)?.videos ?? [];
+  return e(r)?.videos ?? [];
 }
 function g() {
-  return t(r) !== null;
+  return e(r) !== null;
 }
-function _(e) {
-  return t(r)?.videos.find((t) => t.id === e);
+function _(t) {
+  return e(r)?.videos.find((e) => e.id === t);
 }
 function v() {
-  return t(i) ? Promise.resolve(t(i)) : c || ((c = p(`/data/facets.json`).then((n) => (n && e(i, n, !0), t(i)))), c);
+  return e(i) ? Promise.resolve(e(i)) : c || ((c = p(`/data/facets.json`).then((n) => (n && t(i, n, !0), e(i)))), c);
 }
 function y() {
-  return t(i);
+  return e(i);
 }
 function b() {
-  return t(a) ? Promise.resolve(t(a)) : u || ((u = p(`/data/tools.json`).then((n) => (e(a, n ?? [], !0), t(a)))), u);
+  return e(a) ? Promise.resolve(e(a)) : u || ((u = p(`/data/tools.json`).then((n) => (t(a, n ?? [], !0), e(a)))), u);
 }
 function x() {
-  return t(a) ?? [];
+  return e(a) ?? [];
 }
 function S() {
-  return t(o)
-    ? Promise.resolve(t(o))
+  return e(o)
+    ? Promise.resolve(e(o))
     : l ||
-        ((l = p(`/data/briefs.json`).then((t) => {
-          let n = t ?? {};
-          return e(o, n, !0), n;
+        ((l = p(`/data/briefs.json`).then((e) => {
+          let n = e ?? {};
+          return t(o, n, !0), n;
         })),
         l);
 }
 function C() {
-  return t(o) ?? {};
+  return e(o) ?? {};
 }
 function w(e) {
   if (d.has(e)) return Promise.resolve(d.get(e) ?? null);
