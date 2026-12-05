@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { IndexRecord } from '$lib/types.js';
-  import { fmtDuration, fmtDate, fmtNumber, sourceLabel } from '$lib/format.js';
+  import type { IndexRecord } from '#lib/types.js';
+  import { fmtDuration, fmtDate, fmtNumber, sourceLabel } from '#lib/format.js';
   import CategoryChip from './CategoryChip.svelte';
   import TagChip from './TagChip.svelte';
   import ProjectChip from './ProjectChip.svelte';

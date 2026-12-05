@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { loadFacets, getFacets } from '$lib/data.svelte.js';
-  import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
-  import EmptyState from '$lib/components/EmptyState.svelte';
-  import Spinner from '$lib/components/Spinner.svelte';
+  import { loadFacets, getFacets } from '#lib/data.svelte.js';
+  import Breadcrumbs from '#lib/components/Breadcrumbs.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import Spinner from '#lib/components/Spinner.svelte';
   import { Avatar, Input } from '@juspay/svelte-ui-components';
 
   $effect(() => {
@@ -39,7 +39,7 @@
     placeholder="Search creators…"
     addFocusColor={true}
     autoComplete="off"
-    onInput={(val) => { query = val; }}
+    oninput={(val) => { query = val; }}
     classes="creators-search-input"
   />
 </div>

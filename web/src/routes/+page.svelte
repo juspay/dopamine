@@ -6,13 +6,13 @@
     getTools,
     loadFacets,
     loadTools
-  } from '$lib/data.svelte.js';
-  import SearchBox from '$lib/components/SearchBox.svelte';
-  import VideoGrid from '$lib/components/VideoGrid.svelte';
-  import CreatorLink from '$lib/components/CreatorLink.svelte';
-  import TagChip from '$lib/components/TagChip.svelte';
-  import VerificationBadge from '$lib/components/VerificationBadge.svelte';
-  import Spinner from '$lib/components/Spinner.svelte';
+  } from '#lib/data.svelte.js';
+  import SearchBox from '#lib/components/SearchBox.svelte';
+  import VideoGrid from '#lib/components/VideoGrid.svelte';
+  import CreatorLink from '#lib/components/CreatorLink.svelte';
+  import TagChip from '#lib/components/TagChip.svelte';
+  import VerificationBadge from '#lib/components/VerificationBadge.svelte';
+  import Spinner from '#lib/components/Spinner.svelte';
 
   // Kick off facets + tools loads once on mount
   $effect(() => {

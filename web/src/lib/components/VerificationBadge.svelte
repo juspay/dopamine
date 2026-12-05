@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Pill, Tooltip } from '@juspay/svelte-ui-components';
-  import { verifLabel, verifColor } from '$lib/format.js';
+  import { verifLabel, verifColor } from '#lib/format.js';
 
   interface Props {
     score: string;

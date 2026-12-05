@@ -11,13 +11,13 @@
    * ground truth.
    */
   import { untrack } from 'svelte';
-  import { page } from '$app/stores';
-  import { getVideos, isIndexLoaded, loadFacets, getFacets } from '$lib/data.svelte.js';
-  import { getAllLabels, isReviewed, labelsError, labelsLoaded, loadLabels } from '$lib/labels.svelte.js';
-  import type { IndexRecord } from '$lib/types.js';
-  import LabelPanel from '$lib/components/LabelPanel.svelte';
-  import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
-  import Spinner from '$lib/components/Spinner.svelte';
+  import { page } from '$app/state';
+  import { getVideos, isIndexLoaded, loadFacets, getFacets } from '#lib/data.svelte.js';
+  import { getAllLabels, isReviewed, labelsError, labelsLoaded, loadLabels } from '#lib/labels.svelte.js';
+  import type { IndexRecord } from '#lib/types.js';
+  import LabelPanel from '#lib/components/LabelPanel.svelte';
+  import Breadcrumbs from '#lib/components/Breadcrumbs.svelte';
+  import Spinner from '#lib/components/Spinner.svelte';
 
   $effect(() => {
     loadFacets();
@@ -39,7 +39,7 @@
   // ?project=Yama so a project page can hand off straight into its own queue.
   let seededFromUrl = false;
   $effect(() => {
-    const q = $page.url.searchParams.get('project') ?? '';
+    const q = page.url.searchParams.get('project') ?? '';
     if (!seededFromUrl && q) {
       projectFilter = q;
       seededFromUrl = true;

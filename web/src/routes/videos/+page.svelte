@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { getVideos, isIndexLoaded, loadFacets, getFacets } from '$lib/data.svelte.js';
-  import { catColor, catBg, verifColor } from '$lib/format.js';
-  import type { IndexRecord } from '$lib/types.js';
-  import VideoGrid from '$lib/components/VideoGrid.svelte';
-  import Spinner from '$lib/components/Spinner.svelte';
+  import { getVideos, isIndexLoaded, loadFacets, getFacets } from '#lib/data.svelte.js';
+  import { catColor, catBg, verifColor } from '#lib/format.js';
+  import type { IndexRecord } from '#lib/types.js';
+  import VideoGrid from '#lib/components/VideoGrid.svelte';
+  import Spinner from '#lib/components/Spinner.svelte';
   import { Input, Select } from '@juspay/svelte-ui-components';
   import type { SelectItem } from '@juspay/svelte-ui-components';
 
@@ -18,8 +18,8 @@
   const facets = $derived(getFacets());
 
   // ── URL param init ───────────────────────────────────────────────────────
-  // We read URL params once (they change via our own goto calls, so derive from $page).
-  const sp = $derived($page.url.searchParams);
+  // We read URL params once (they change via our own goto calls, so derive from page).
+  const sp = $derived(page.url.searchParams);
 
   let q        = $state('');
   let cats     = $state<string[]>([]);
@@ -49,7 +49,7 @@
 
   // ── Push current filter state into URL ───────────────────────────────────
   function syncUrl() {
-    const url = new URL($page.url);
+    const url = new URL(page.url.href);
     if (q.trim()) url.searchParams.set('q', q.trim()); else url.searchParams.delete('q');
     if (cats.length) url.searchParams.set('cat', cats.join(',')); else url.searchParams.delete('cat');
     if (projs.length) url.searchParams.set('project', projs.join(',')); else url.searchParams.delete('project');
@@ -57,7 +57,7 @@
     if (act !== 'all') url.searchParams.set('act', act); else url.searchParams.delete('act');
     if (sort !== 'date-desc') url.searchParams.set('sort', sort); else url.searchParams.delete('sort');
     if (showThin) url.searchParams.set('thin', '1'); else url.searchParams.delete('thin');
-    goto(url.toString(), { replaceState: true, keepFocus: true, noScroll: true });
+    goto(url.toString(), { replace: true, reset: false });
   }
 
   // ── Category list from facets (or derive from index) ─────────────────────
@@ -246,7 +246,7 @@
         placeholder="Search titles, creators, tags…"
         addFocusColor={true}
         autoComplete="off"
-        onInput={(val) => { q = val; syncUrl(); }}
+        oninput={(val) => { q = val; syncUrl(); }}
         classes="videos-search-input"
       />
     </div>

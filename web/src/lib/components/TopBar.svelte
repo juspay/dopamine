@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import SearchBox from './SearchBox.svelte';
 
   let menuOpen = $state(false);
@@ -21,7 +21,7 @@
   ];
 
   function isActive(href: string): boolean {
-    const p = $page.url.pathname;
+    const p = page.url.pathname;
     if (href === '/') return p === '/';
     return p.startsWith(href);
   }
