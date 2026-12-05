@@ -1,3 +1,7 @@
+# Changelog
+
+Release notes for every version after 1.0.0 are on the GitHub Releases page: https://github.com/juspay/dopamine/releases
+
 ## 1.0.0 (2026-06-26)
 
 ### Features

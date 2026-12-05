@@ -48,10 +48,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # RELEASE_TOKEN (an admin PAT) lets semantic-release push the release
-          # commit + tag back to the protected `main` branch. Falls back to the
-          # default token, which works for creating the GitHub Release but cannot
-          # bypass branch protection for the commit-back.
+          # Releases write no commit to `main`: the org ruleset blocks direct pushes
+          # there, and the old `chore(release)` commit (package.json + CHANGELOG.md)
+          # was exactly that. semantic-release takes the version from the last tag,
+          # pushes only the new tag, and puts the notes in a GitHub Release.
           token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
           persist-credentials: false
 
