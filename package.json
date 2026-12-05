@@ -23,7 +23,7 @@
   "overrides": {
     "protobufjs": "^7.6.3",
     "@grpc/grpc-js": "^1.14.7",
-    "@xmldom/xmldom": "^0.8.13"
+    "@xmldom/xmldom": "^0.8.15"
   },
   "scripts": {
     "build": "tsc",
