@@ -21,9 +21,9 @@
   "packageManager": "npm@10.9.0",
   "files": ["dist", "README.md", "LICENSE"],
   "overrides": {
-    "protobufjs": "^7.6.3",
+    "protobufjs": "^7.6.6",
     "@grpc/grpc-js": "^1.14.7",
-    "@xmldom/xmldom": "^0.8.13"
+    "@xmldom/xmldom": "^0.8.15"
   },
   "scripts": {
     "build": "tsc",
@@ -108,6 +108,6 @@
     "markdownlint-cli2": "^0.24.2",
     "semantic-release": "^24.2.9",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.2"
+    "vitest": "^4.1.12"
   }
 }
