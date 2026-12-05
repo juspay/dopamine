@@ -74,7 +74,7 @@
     "*.json": ["biome format --write --no-errors-on-unmatched"]
   },
   "dependencies": {
-    "@juspay/neurolink": "^12.49.14",
+    "@juspay/neurolink": "^13.20.9",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/compression": "^1.8.1",
     "chrome-remote-interface": "^0.34.0",
@@ -106,7 +106,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^15.5.2",
     "markdownlint-cli2": "^0.24.2",
-    "semantic-release": "^24.2.9",
+    "semantic-release": "^25.0.9",
     "typescript": "^6.0.3",
     "vitest": "^4.1.12"
   }
