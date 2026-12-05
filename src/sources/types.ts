@@ -1,9 +1,12 @@
+import type { AcquiredAssets, SourceItem, SourceKind } from "../types/index.js";
 // src/sources/types.ts
-import type { SourceItem, AcquiredAssets, SourceKind } from "../types/index.js";
+import type { SourceOutcome } from "./health.js";
 
 export interface SourceCollector {
   readonly source: SourceKind;
   collect(): Promise<SourceItem[]>;
+  /** Per-account results of the last collect(), keyed by account ref (`youtube:work`). */
+  accountOutcomes?(): Map<string, SourceOutcome>;
   /** Returns null to signal this item should be skipped entirely. */
   acquire(item: SourceItem): Promise<AcquiredAssets | null>;
 }

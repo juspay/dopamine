@@ -36,7 +36,9 @@ async function readRecords(dir: string, file: string): Promise<Map<string, strin
     parsed.forEach((entry, index) => {
       const e = entry as { pk?: unknown; id?: unknown } | null;
       const key = String(e?.pk ?? e?.id ?? `#${index}`);
-      records.set(key, JSON.stringify(entry));
+      // The accounts backfill adds `accounts` to every record; it is not an Instagram change.
+      const { accounts: _accounts, ...untagged } = (e ?? {}) as Record<string, unknown>;
+      records.set(key, JSON.stringify(e !== null && typeof e === "object" ? untagged : entry));
     });
   } else if (parsed !== null && typeof parsed === "object") {
     for (const [key, value] of Object.entries(parsed)) records.set(key, JSON.stringify(value));

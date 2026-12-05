@@ -30,6 +30,8 @@
     "build:run": "npm run build && node dist/pipeline/runner.js",
     "pipeline": "node dist/pipeline/runner.js",
     "youtube:auth": "node dist/sources/youtube/auth.js",
+    "accounts:add": "node dist/sources/accounts-cli.js add",
+    "accounts:list": "node dist/sources/accounts-cli.js list",
     "youtube:doctor": "node dist/sources/youtube/doctor.js",
     "x:harvest": "node dist/pipeline/x-harvest/harvester.js",
     "dashboard": "node dist/agents/dashboard.js",

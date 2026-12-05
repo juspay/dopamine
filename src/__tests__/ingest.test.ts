@@ -72,3 +72,38 @@ describe("ingestMetadata", () => {
     expect((await readStore()).map((e) => e.pk)).toEqual(["3", "2", "1"]);
   });
 });
+
+describe("ingestMetadata accounts", () => {
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "dopamine-ingest-"));
+    STORE = path.join(tmpDir, "metadata.json");
+  });
+  afterEach(async () => {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it("unions account refs by pk, is idempotent, and keeps the list when the entry has none", async () => {
+    await writeStore([entry("1", { accounts: ["instagram:main"] })]);
+    const batch = [entry("1", { accounts: ["instagram:work"] })];
+    await ingestMetadata(batch, STORE);
+    expect((await readStore())[0].accounts).toEqual(["instagram:main", "instagram:work"]);
+    const before = await fs.readFile(STORE, "utf8");
+    await ingestMetadata(batch, STORE);
+    expect(await fs.readFile(STORE, "utf8")).toBe(before);
+    await ingestMetadata([entry("1")], STORE);
+    expect((await readStore())[0].accounts).toEqual(["instagram:main", "instagram:work"]);
+  });
+
+  it("folds a duplicate pk inside one batch", async () => {
+    await ingestMetadata(
+      [entry("1", { accounts: ["instagram:main"] }), entry("1", { accounts: ["instagram:work"] })],
+      STORE,
+    );
+    expect((await readStore())[0].accounts).toEqual(["instagram:main", "instagram:work"]);
+  });
+
+  it("leaves accounts absent when neither side has a list", async () => {
+    await ingestMetadata([entry("1")], STORE);
+    expect("accounts" in (await readStore())[0]).toBe(false);
+  });
+});

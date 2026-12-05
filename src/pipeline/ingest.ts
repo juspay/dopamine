@@ -1,6 +1,7 @@
 // src/pipeline/ingest.ts
 import { CONFIG } from "./config.js";
 import { loadState, saveState } from "./state.js";
+import { mergeAccounts } from "../sources/accounts.js";
 import type { MetadataEntry } from "../types/index.js";
 
 type MaybeLegacy = MetadataEntry | { ig?: MetadataEntry };
@@ -18,7 +19,7 @@ const sortKey = (e: MetadataEntry): number => (e.taken_at ? Date.parse(e.taken_a
 
 /**
  * Union `batch` into the canonical metadata store (videos/metadata.json) keyed
- * by pk. New batch entries win on conflict; existing entries absent from the
+ * by pk. New batch entries win on conflict (`accounts` is a union); existing entries absent from the
  * batch are preserved. Idempotent. Both capture paths (incremental instagrapi
  * and the browser piggyback harvester) call this.
  *
@@ -41,7 +42,10 @@ export async function ingestMetadata(
     const key = String(e.pk);
     if (byPk.has(key)) updated++;
     else added++;
-    byPk.set(key, e); // new wins
+    // New wins, except `accounts`, which is a union.
+    const { accounts: _own, ...rest } = e;
+    const accounts = mergeAccounts(byPk.get(key)?.accounts, e.accounts);
+    byPk.set(key, accounts.length > 0 ? { ...rest, accounts } : rest);
   }
   const merged = [...byPk.values()].sort((a, b) => sortKey(b) - sortKey(a));
   await saveState(storePath, merged);

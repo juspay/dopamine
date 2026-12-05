@@ -67,9 +67,40 @@ export async function alertFailing(
   }
 }
 
-export async function loadHealth(path: string = CONFIG.STATE.SOURCE_HEALTH): Promise<HealthFile> {
+/** Health keys are `<source>:<account>`; a bare source key from an older file becomes `<source>:main`, and a real `:main` record wins. */
+export function migrateHealthKeys(h: HealthFile): HealthFile {
+  const out: HealthFile = {};
+  for (const [key, rec] of Object.entries(h)) if (key.includes(":")) out[key] = rec;
+  for (const [key, rec] of Object.entries(h)) {
+    if (!key.includes(":") && !(`${key}:main` in out)) out[`${key}:main`] = rec;
+  }
+  return out;
+}
+
+async function readHealthFile(path: string): Promise<HealthFile> {
   const raw = await loadState<unknown>(path, {});
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw) ? (raw as HealthFile) : {};
+  return raw !== null && typeof raw === "object" && !Array.isArray(raw) ? migrateHealthKeys(raw as HealthFile) : {};
+}
+
+export async function loadHealth(path: string = CONFIG.STATE.SOURCE_HEALTH): Promise<HealthFile> {
+  return readHealthFile(path);
+}
+
+const latestStamp = (s: SourceHealth): number =>
+  Math.max(Date.parse(s.last_success ?? "") || 0, Date.parse(s.last_failure ?? "") || 0);
+
+/** Pipeline and harvester health merged, for alerts and listings only; on a shared key the later success or failure wins, a tie goes to the pipeline file. */
+export async function loadAllHealth(
+  pipelinePath: string = CONFIG.STATE.SOURCE_HEALTH,
+  harvestPath: string = CONFIG.STATE.HARVEST_HEALTH,
+): Promise<HealthFile> {
+  const pipeline = await readHealthFile(pipelinePath);
+  const merged: HealthFile = { ...pipeline };
+  for (const [key, rec] of Object.entries(await readHealthFile(harvestPath))) {
+    const mine = merged[key];
+    if (!mine || latestStamp(rec) > latestStamp(mine)) merged[key] = rec;
+  }
+  return merged;
 }
 
 export async function saveHealth(h: HealthFile, path: string = CONFIG.STATE.SOURCE_HEALTH): Promise<void> {

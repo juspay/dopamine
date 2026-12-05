@@ -58,3 +58,6 @@ videos/smoke-test-*.json
 
 # Single-instance guards held by the scheduled runners (scripts/lock.sh).
 .locks/
+
+# Per-owner account list (no secrets, but personal).
+accounts.json
