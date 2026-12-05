@@ -4,7 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  type SourceOutcome,
   alertFailing,
+  failedCollectOutcomes,
   failingSources,
   loadAllHealth,
   loadHealth,
@@ -76,9 +78,15 @@ describe("failingSources", () => {
 describe("alertFailing", () => {
   it("sends one message per failing source", async () => {
     const send = vi.fn(async (_message: string) => {});
-    await alertFailing(["youtube", "x"], send);
+    const health = recordSourceRun(
+      recordSourceRun({}, "x", { ok: true }, T0),
+      "youtube",
+      { ok: false, error: "youtube:work: invalid_grant; run: npm run youtube:auth -- --account work" },
+      T0,
+    );
+    await alertFailing(["youtube", "x"], health, send);
     expect(send.mock.calls.map((c) => c[0])).toEqual([
-      "Source youtube has been failing for over 24h",
+      "Source youtube has been failing for over 24h: youtube:work: invalid_grant; run: npm run youtube:auth -- --account work",
       "Source x has been failing for over 24h",
     ]);
   });
@@ -87,7 +95,7 @@ describe("alertFailing", () => {
     const send = vi.fn(async () => {
       throw new Error("no notifier");
     });
-    await expect(alertFailing(["youtube"], send)).resolves.toBeUndefined();
+    await expect(alertFailing(["youtube"], {}, send)).resolves.toBeUndefined();
   });
 });
 
@@ -166,5 +174,22 @@ describe("per-account health", () => {
       expect(all["x:main"].last_error).toBe("new");
       expect(Object.keys(all).sort()).toEqual(["x:main", "x:work", "youtube:main"]);
     });
+  });
+});
+
+describe("failedCollectOutcomes", () => {
+  it("keeps every account's outcome when a multi-account collector throws", () => {
+    const per = new Map<string, SourceOutcome>([
+      ["youtube:main", { ok: false, error: "youtube:main: boom" }],
+      ["youtube:work", { ok: false, error: "youtube:work: bang" }],
+    ]);
+    const out = failedCollectOutcomes({ source: "youtube", accountOutcomes: () => per }, "boom");
+    expect([...out.keys()]).toEqual(["youtube:main", "youtube:work"]);
+    expect([...out.values()].every((o) => !o.ok)).toBe(true);
+  });
+
+  it("falls back to a failing main when there are no per-account outcomes", () => {
+    expect(failedCollectOutcomes({ source: "x" }, "down")).toEqual(new Map([["x:main", { ok: false, error: "down" }]]));
+    expect(failedCollectOutcomes({ source: "x", accountOutcomes: () => new Map() }, "down").size).toBe(1);
   });
 });

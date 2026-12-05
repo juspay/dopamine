@@ -18,6 +18,19 @@ export type HealthFile = Record<string, SourceHealth>;
 
 export type SourceOutcome = { ok: true } | { ok: false; error: string };
 
+/**
+ * What to record for a collector whose collect() threw. A multi-account collector keeps the
+ * per-account outcomes it gathered before throwing; any other failure counts against `main`.
+ */
+export function failedCollectOutcomes(
+  c: { source: string; accountOutcomes?(): Map<string, SourceOutcome> },
+  error: string,
+): Map<string, SourceOutcome> {
+  const perAccount = c.accountOutcomes?.();
+  if (perAccount && perAccount.size > 0) return new Map(perAccount);
+  return new Map([[`${c.source}:main`, { ok: false, error }]]);
+}
+
 const HOUR_MS = 3_600_000;
 
 export function recordSourceRun(h: HealthFile, source: string, outcome: SourceOutcome, now: Date): HealthFile {
@@ -53,14 +66,16 @@ async function notify(message: string): Promise<void> {
   await execa("bash", ["scripts/notify-failure.sh", message], { reject: false });
 }
 
-/** One alert per failing source through the existing failure channel. Never throws. */
+/** One alert per failing source through the existing failure channel; it ends with the last error so the alert says what to fix. Never throws. */
 export async function alertFailing(
   sources: string[],
+  health: HealthFile,
   send: (message: string) => Promise<void> = notify,
 ): Promise<void> {
   for (const source of sources) {
     try {
-      await send(`Source ${source} has been failing for over 24h`);
+      const lastError = health[source]?.last_error;
+      await send(`Source ${source} has been failing for over 24h${lastError ? `: ${lastError}` : ""}`);
     } catch (err) {
       console.error(`[health] could not send the alert for ${source}: ${String(err).split("\n")[0]}`);
     }

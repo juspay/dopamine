@@ -9,6 +9,7 @@ import fs from "node:fs/promises";
 import https from "node:https";
 import { execa } from "execa";
 import { resolveEgressAddress } from "../../net/egress.js";
+import type { AccountEntry } from "../accounts.js";
 import { type YoutubeAuthEnv, buildOAuthClient } from "./auth.js";
 
 export type ProbeStatus = "ok" | "reset" | "timeout" | "dns" | "http_error" | "unreachable";
@@ -34,7 +35,11 @@ export interface Check {
   cookies: "ok" | "unset" | "missing" | "exposed";
 }
 
-export function verdict(c: Check): { ready: boolean; problems: string[] } {
+export function verdict(
+  c: Check,
+  authCommand = "npm run youtube:auth",
+  tokenName = "YOUTUBE_REFRESH_TOKEN",
+): { ready: boolean; problems: string[] } {
   const problems: string[] = [];
   let ready = true;
   if (c.api !== "ok") {
@@ -61,8 +66,8 @@ export function verdict(c: Check): { ready: boolean; problems: string[] } {
     ready = false;
     problems.push(
       c.refreshToken === "missing"
-        ? "YOUTUBE_REFRESH_TOKEN is not set. Run: npm run youtube:auth"
-        : "Google rejected the refresh token (it expires weekly while the consent screen is in Testing). Run: npm run youtube:auth",
+        ? `${tokenName} is not set. Run: ${authCommand}`
+        : `Google rejected the refresh token (it expires weekly while the consent screen is in Testing). Run: ${authCommand}`,
     );
   }
   if (c.cookies !== "ok") {
@@ -102,30 +107,31 @@ async function tokenStatus(env: YoutubeAuthEnv): Promise<Check["refreshToken"]> 
   }
 }
 
-async function main(): Promise<void> {
-  await import("dotenv/config");
+type Shared = Pick<Check, "api" | "webDefault" | "webEgress" | "ytDlp" | "credentials">;
+
+/** Prints one account's block, headed by its ref, and says whether it is ready. */
+async function reportAccount(entry: AccountEntry, shared: Shared): Promise<boolean> {
   const { CONFIG } = await import("../../pipeline/config.js");
-  const egress = resolveEgressAddress(CONFIG.EGRESS_INTERFACE);
-  const ytDlp = await execa("yt-dlp", ["--version"], { reject: false }).then(
-    (r) => (r.exitCode === 0 ? r.stdout.trim() : null),
-    () => null,
-  );
+  const { accountRef, envKeyFor, signInCommand } = await import("../accounts.js");
+  const cookieFile = entry.cookiesFile ?? (entry.id === "main" ? CONFIG.YT_COOKIES_FILE : undefined);
   let cookies: Check["cookies"] = "unset";
-  if (CONFIG.YT_COOKIES_FILE) {
-    cookies = await fs.stat(CONFIG.YT_COOKIES_FILE).then(
+  if (cookieFile) {
+    cookies = await fs.stat(cookieFile).then(
       (s) => ((s.mode & 0o077) === 0 ? "ok" : "exposed"),
       () => "missing" as const,
     );
   }
+  const tokenKey = envKeyFor("YOUTUBE_REFRESH_TOKEN", entry.id);
   const check: Check = {
-    api: await probe("www.googleapis.com", null),
-    webDefault: await probe("www.youtube.com", null),
-    webEgress: egress ? await probe("www.youtube.com", egress) : null,
-    ytDlp,
-    credentials: Boolean(CONFIG.YOUTUBE.clientId && CONFIG.YOUTUBE.clientSecret),
-    refreshToken: await tokenStatus(CONFIG.YOUTUBE),
+    ...shared,
+    refreshToken: await tokenStatus({
+      clientId: CONFIG.YOUTUBE.clientId,
+      clientSecret: CONFIG.YOUTUBE.clientSecret,
+      refreshToken: process.env[tokenKey] || undefined,
+    }),
     cookies,
   };
+  console.log(`\n[${accountRef(entry.source, entry.id)}]`);
   console.log(`YouTube Data API:            ${check.api}`);
   console.log(`youtube.com, default route:  ${check.webDefault}`);
   console.log(
@@ -134,11 +140,36 @@ async function main(): Promise<void> {
   console.log(`yt-dlp:                      ${check.ytDlp ?? "not found"}`);
   console.log(`OAuth client in .env:        ${check.credentials ? "yes" : "no"}`);
   console.log(`Refresh token:               ${check.refreshToken}`);
-  console.log(`Watch Later cookie file:     ${check.cookies}`);
-  const v = verdict(check);
+  console.log(`Watch Later cookie file:     ${check.cookies}${cookieFile ? ` (${cookieFile})` : ""}`);
+  const v = verdict(check, signInCommand(entry), tokenKey);
   for (const p of v.problems) console.log(`- ${p}`);
   console.log(v.ready ? "\nReady: YouTube ingestion can run." : "\nNot ready: fix the lines above.");
-  process.exit(v.ready ? 0 : 1);
+  return v.ready;
+}
+
+async function main(): Promise<void> {
+  await import("dotenv/config");
+  const { CONFIG } = await import("../../pipeline/config.js");
+  const { accountsFor, loadAccounts } = await import("../accounts.js");
+  const accounts = accountsFor(await loadAccounts(), "youtube");
+  const egress = resolveEgressAddress(CONFIG.EGRESS_INTERFACE);
+  const ytDlp = await execa("yt-dlp", ["--version"], { reject: false }).then(
+    (r) => (r.exitCode === 0 ? r.stdout.trim() : null),
+    () => null,
+  );
+  const shared = {
+    api: await probe("www.googleapis.com", null),
+    webDefault: await probe("www.youtube.com", null),
+    webEgress: egress ? await probe("www.youtube.com", egress) : null,
+    ytDlp,
+    credentials: Boolean(CONFIG.YOUTUBE.clientId && CONFIG.YOUTUBE.clientSecret),
+  };
+  let allReady = true;
+  for (const entry of accounts) {
+    const ready = await reportAccount(entry, shared);
+    if (!ready) allReady = false;
+  }
+  process.exit(allReady ? 0 : 1);
 }
 
 if (process.argv[1]?.endsWith("doctor.js")) {

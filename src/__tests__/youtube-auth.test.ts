@@ -1,6 +1,6 @@
 // src/__tests__/youtube-auth.test.ts
 import { describe, expect, it } from "vitest";
-import { type YoutubeAuthEnv, buildOAuthClient } from "../sources/youtube/auth.js";
+import { type YoutubeAuthEnv, buildOAuthClient, parseAuthArgs } from "../sources/youtube/auth.js";
 
 const valid: YoutubeAuthEnv = { clientId: "id", clientSecret: "secret", refreshToken: "refresh" };
 
@@ -101,5 +101,27 @@ describe("upsertEnvVar", () => {
       fsSync.closeSync(fd);
     }
     fsSync.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("parseAuthArgs", () => {
+  it("reads --account, defaulting to main", () => {
+    expect(parseAuthArgs(["--account", "work"])).toBe("work");
+    expect(parseAuthArgs([])).toBe("main");
+  });
+  it("rejects an invalid id or a missing value", () => {
+    expect(() => parseAuthArgs(["--account", "Work"])).toThrow(/invalid/i);
+    expect(() => parseAuthArgs(["--account"])).toThrow();
+  });
+  it("reads --account=<id>", () => {
+    expect(parseAuthArgs(["--account=work"])).toBe("work");
+    expect(() => parseAuthArgs(["--account="])).toThrow(/invalid/i);
+  });
+  it("throws with a usage line on a typo flag, a missing dashes or an extra argument, never falling back to main", () => {
+    expect(() => parseAuthArgs(["--acount", "work"])).toThrow(/usage: npm run youtube:auth/);
+    expect(() => parseAuthArgs(["account", "work"])).toThrow(/usage/);
+    expect(() => parseAuthArgs(["--account", "work", "extra"])).toThrow(/usage/);
+    expect(() => parseAuthArgs(["--account=work", "extra"])).toThrow(/usage/);
+    expect(() => parseAuthArgs(["work"])).toThrow(/usage/);
   });
 });

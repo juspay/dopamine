@@ -151,6 +151,12 @@ describe("makeWatchLaterFeed", () => {
     expect(log.mock.calls.flat().join(" ")).toMatch(pattern);
   });
 
+  it("names the account and the cookie file path in the skip line", async () => {
+    const { log, d } = deps({ ref: "youtube:work", statMode: async () => null });
+    await makeWatchLaterFeed(d).list();
+    expect(log).toHaveBeenCalledWith("[youtube:work] Watch Later skipped: the cookie file is missing: /secret/c.txt");
+  });
+
   it("is skipped, not failed, when the cookies have expired", async () => {
     const { log, d } = deps({
       run: async () => {
@@ -186,7 +192,30 @@ describe("a skipped feed is not a success", () => {
 
   it("throws when the only feed that ran failed and the other was skipped, so a dead token is not silent", async () => {
     await expect(collectFeeds([feed("liked", new Error("invalid_grant")), skipped], quiet)).rejects.toThrow(
+      /youtube login rejected/i,
+    );
+    await expect(collectFeeds([feed("liked", new Error("quota")), skipped], quiet)).rejects.toThrow(
       /every youtube feed failed/i,
+    );
+  });
+
+  it("names the account in the feed failure line", async () => {
+    const log: string[] = [];
+    await collectFeeds([feed("liked", new Error("quota")), feed("later", [raw("c")])], (l) => log.push(l), {
+      ref: "youtube:work",
+      command: "npm run youtube:auth -- --account work",
+    });
+    expect(log).toEqual(['[youtube:work] feed "liked" failed: quota']);
+  });
+
+  it("names the account and its sign-in command in the login failure", async () => {
+    await expect(
+      collectFeeds([feed("liked", new Error("invalid_grant"))], quiet, {
+        ref: "youtube:work",
+        command: "npm run youtube:auth -- --account work",
+      }),
+    ).rejects.toThrow(
+      "YouTube login rejected for youtube:work (invalid_grant); run: npm run youtube:auth -- --account work",
     );
   });
 
@@ -194,8 +223,8 @@ describe("a skipped feed is not a success", () => {
     const log: string[] = [];
     await expect(
       collectFeeds([feed("liked", new Error("invalid_grant")), feed("later", [raw("c")])], (l) => log.push(l)),
-    ).rejects.toThrow(/YouTube login rejected \(invalid_grant\); run: npm run youtube:auth/);
-    expect(log).toEqual(['[youtube] feed "liked" failed: invalid_grant']);
+    ).rejects.toThrow(/YouTube login rejected for youtube:main \(invalid_grant\); run: npm run youtube:auth/);
+    expect(log).toEqual(['[youtube:main] feed "liked" failed: invalid_grant']);
   });
 
   it("returns the listed videos when one feed lists and another is skipped", async () => {

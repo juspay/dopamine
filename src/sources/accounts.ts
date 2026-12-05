@@ -22,7 +22,7 @@ export class AccountsFileError extends Error {
 }
 
 /** Each source joins when its collector loops over accounts. */
-export const MULTI_ACCOUNT_SOURCES: readonly SourceKind[] = [];
+export const MULTI_ACCOUNT_SOURCES: readonly SourceKind[] = ["youtube"];
 
 const ID_RE = /^[a-z0-9]+$/;
 
@@ -143,4 +143,16 @@ export function nextFreePort(all: AccountEntry[], source: "instagram" | "x"): nu
 
 export function mergeAccounts(a: readonly string[] | undefined, b: readonly string[] | undefined): string[] {
   return [...new Set([...(a ?? []), ...(b ?? [])])].sort();
+}
+
+export const LOGIN_URL = {
+  instagram: "https://www.instagram.com/accounts/login/",
+  x: "https://x.com/i/flow/login",
+} as const;
+
+export function signInCommand(entry: AccountEntry): string {
+  if (entry.source === "youtube") {
+    return entry.id === "main" ? "npm run youtube:auth" : `npm run youtube:auth -- --account ${entry.id}`;
+  }
+  return `open -na "Google Chrome" --args --user-data-dir=${entry.profileDir} ${LOGIN_URL[entry.source]}`;
 }

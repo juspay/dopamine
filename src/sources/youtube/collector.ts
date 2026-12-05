@@ -4,8 +4,18 @@ import { execa } from "execa";
 import { egressAddressOrDefault, egressGet } from "../../net/egress.js";
 import { CONFIG } from "../../pipeline/config.js";
 import type { AcquiredAssets, SourceItem } from "../../types/index.js";
+import {
+  type AccountEntry,
+  accountRef,
+  accountsFor,
+  envKeyFor,
+  loadAccounts,
+  mergeAccounts,
+  signInCommand,
+} from "../accounts.js";
+import type { SourceOutcome } from "../health.js";
 import type { SourceCollector } from "../types.js";
-import { buildOAuthClient } from "./auth.js";
+import { type YoutubeAuthEnv, buildOAuthClient } from "./auth.js";
 import { acquireYoutube } from "./download.js";
 import type { ExecRunner } from "./download.js";
 import { type FeedSource, type PlaylistDeps, collectFeeds, makePlaylistFeed, makeWatchLaterFeed } from "./feeds.js";
@@ -58,11 +68,25 @@ function toRaw(v: ApiVideo): YtVideoRaw {
   };
 }
 
-function makeRealListFn(): YtListFn {
+/** The OAuth client id and secret are shared; each account has its own refresh token. */
+export function youtubeAuthFor(entry: AccountEntry): YoutubeAuthEnv {
+  return {
+    clientId: CONFIG.YOUTUBE.clientId,
+    clientSecret: CONFIG.YOUTUBE.clientSecret,
+    refreshToken: process.env[envKeyFor("YOUTUBE_REFRESH_TOKEN", entry.id)] || undefined,
+  };
+}
+
+/** The cookie file of an account; `main` falls back to YT_COOKIES_FILE. */
+export function cookiesFileFor(entry: AccountEntry): string | undefined {
+  return entry.cookiesFile ?? (entry.id === "main" ? CONFIG.YT_COOKIES_FILE : undefined);
+}
+
+export function makeRealListFn(auth: YoutubeAuthEnv): YtListFn {
   return async (pageToken) => {
     const { google } = await import("googleapis");
-    const auth = buildOAuthClient(CONFIG.YOUTUBE) as unknown as YoutubeOptionsAuth;
-    const youtube = google.youtube({ version: "v3", auth });
+    const oauth = buildOAuthClient(auth) as unknown as YoutubeOptionsAuth;
+    const youtube = google.youtube({ version: "v3", auth: oauth });
     const res = await youtube.videos.list({
       part: ["snippet", "contentDetails"],
       myRating: "like",
@@ -75,13 +99,13 @@ function makeRealListFn(): YtListFn {
 
 type YoutubeApi = ReturnType<typeof import("googleapis").google.youtube>;
 
-async function youtubeApi(): Promise<YoutubeApi> {
+export async function youtubeApi(auth: YoutubeAuthEnv): Promise<YoutubeApi> {
   const { google } = await import("googleapis");
-  const auth = buildOAuthClient(CONFIG.YOUTUBE) as unknown as YoutubeOptionsAuth;
-  return google.youtube({ version: "v3", auth });
+  const oauth = buildOAuthClient(auth) as unknown as YoutubeOptionsAuth;
+  return google.youtube({ version: "v3", auth: oauth });
 }
 
-function makeLikedFeed(listFn: YtListFn = makeRealListFn()): FeedSource {
+function makeLikedFeed(listFn: YtListFn): FeedSource {
   return {
     name: "liked",
     async list(): Promise<YtVideoRaw[]> {
@@ -97,10 +121,10 @@ function makeLikedFeed(listFn: YtListFn = makeRealListFn()): FeedSource {
   };
 }
 
-function realPlaylistDeps(): PlaylistDeps {
+function realPlaylistDeps(auth: YoutubeAuthEnv): PlaylistDeps {
   return {
     async listPage(playlistId, pageToken) {
-      const res = await (await youtubeApi()).playlistItems.list({
+      const res = await (await youtubeApi(auth)).playlistItems.list({
         part: ["contentDetails"],
         playlistId,
         maxResults: 50,
@@ -110,7 +134,7 @@ function realPlaylistDeps(): PlaylistDeps {
       return { ids, next: res.data.nextPageToken ?? null };
     },
     async details(ids) {
-      const res = await (await youtubeApi()).videos.list({
+      const res = await (await youtubeApi(auth)).videos.list({
         part: ["snippet", "contentDetails"],
         id: ids,
         maxResults: 50,
@@ -141,25 +165,43 @@ async function fileMode(p: string): Promise<number | null> {
 }
 
 /** The cookie file, but only when it exists and nobody else can read it. */
-async function usableCookiesFile(): Promise<string | undefined> {
-  const file = CONFIG.YT_COOKIES_FILE;
+async function usableCookiesFile(file: string | undefined): Promise<string | undefined> {
   if (!file) return undefined;
   const mode = await fileMode(file);
   return mode !== null && (mode & 0o077) === 0 ? file : undefined;
 }
 
-/** Liked videos and Watch Later always; own playlists only when listed in YOUTUBE_PLAYLIST_IDS. */
-function defaultFeeds(): FeedSource[] {
+/** Liked videos and Watch Later always; own playlists (main only) when listed in YOUTUBE_PLAYLIST_IDS. */
+export function defaultFeeds(entry: AccountEntry): FeedSource[] {
+  const auth = youtubeAuthFor(entry);
   return [
-    makeLikedFeed(),
+    makeLikedFeed(makeRealListFn(auth)),
     makeWatchLaterFeed({
       run,
-      cookiesFile: CONFIG.YT_COOKIES_FILE,
+      cookiesFile: cookiesFileFor(entry),
+      ref: accountRef(entry.source, entry.id),
       sourceAddress: egressAddressOrDefault(CONFIG.EGRESS_INTERFACE) ?? undefined,
       statMode: fileMode,
     }),
-    ...CONFIG.YOUTUBE_PLAYLIST_IDS.map((id) => makePlaylistFeed(id, realPlaylistDeps())),
+    ...(entry.id === "main" ? CONFIG.YOUTUBE_PLAYLIST_IDS : []).map((id) =>
+      makePlaylistFeed(id, realPlaylistDeps(auth)),
+    ),
   ];
+}
+
+/** Add an account's items, folding a video several accounts saved into one item with every ref. */
+function foldItems(into: Map<string, SourceItem>, items: SourceItem[]): void {
+  for (const item of items) {
+    const seen = into.get(item.id);
+    if (seen) seen.accounts = mergeAccounts(seen.accounts, item.accounts);
+    else into.set(item.id, item);
+  }
+}
+
+function failureOutcome(ref: string, err: unknown): SourceOutcome {
+  const message = String(err instanceof Error ? err.message : err).split("\n")[0];
+  console.error(`[youtube] ${ref} failed: ${message}`);
+  return { ok: false, error: message.startsWith("YouTube login rejected") ? message : `${ref}: ${message}` };
 }
 
 /**
@@ -167,20 +209,61 @@ function defaultFeeds(): FeedSource[] {
  * pipeline's decision (knowledge base, retry ledger, per-run cap), so a video whose download
  * failed is offered again, and previewing this collector cannot hide anything from a real run.
  */
-export function makeYoutubeCollector(deps: { feeds?: FeedSource[]; includeMusic?: boolean } = {}): SourceCollector {
+export function makeYoutubeCollector(
+  deps: { accounts?: AccountEntry[]; feedsFor?: (e: AccountEntry) => FeedSource[]; includeMusic?: boolean } = {},
+): SourceCollector {
   const includeMusic = deps.includeMusic ?? CONFIG.YOUTUBE_INCLUDE_MUSIC;
+  let resolved: Promise<AccountEntry[]> | undefined;
+  const resolveAccounts = (): Promise<AccountEntry[]> => {
+    resolved ??= deps.accounts
+      ? Promise.resolve(deps.accounts)
+      : loadAccounts().then((all) => accountsFor(all, "youtube"));
+    resolved.catch(() => {
+      resolved = undefined;
+    });
+    return resolved;
+  };
+  let outcomes = new Map<string, SourceOutcome>();
+
+  async function listAccount(entry: AccountEntry): Promise<SourceItem[]> {
+    const ref = accountRef(entry.source, entry.id);
+    if (!deps.feedsFor && entry.id !== "main" && !youtubeAuthFor(entry).refreshToken) {
+      throw new Error(`YouTube login rejected for ${ref} (no refresh token stored); run: ${signInCommand(entry)}`);
+    }
+    const feeds = (deps.feedsFor ?? defaultFeeds)(entry);
+    const listed = await collectFeeds(feeds, console.error, { ref, command: signInCommand(entry) });
+    // Liked music would go through the whole knowledge pipeline; it is left out unless asked for.
+    const videos = includeMusic ? listed : listed.filter((v) => !isMusic(v));
+    if (videos.length < listed.length)
+      console.log(
+        `[youtube] ${ref}: left out ${listed.length - videos.length} music video(s) (YOUTUBE_INCLUDE_MUSIC=1 keeps them)`,
+      );
+    return videos.map((v) => ({ ...mapYtVideo(v, CONFIG.YT_DOWNLOAD_MAX_SECONDS), accounts: [ref] }));
+  }
+
   return {
     source: "youtube",
 
+    accountOutcomes: () => new Map(outcomes),
+
     async collect(): Promise<SourceItem[]> {
-      const listed = await collectFeeds(deps.feeds ?? defaultFeeds());
-      // Liked music would go through the whole knowledge pipeline; it is left out unless asked for.
-      const videos = includeMusic ? listed : listed.filter((v) => !isMusic(v));
-      if (videos.length < listed.length)
-        console.log(
-          `[youtube] left out ${listed.length - videos.length} music video(s) (YOUTUBE_INCLUDE_MUSIC=1 keeps them)`,
-        );
-      return videos.map((v) => mapYtVideo(v, CONFIG.YT_DOWNLOAD_MAX_SECONDS));
+      const accounts = await resolveAccounts();
+      const next = new Map<string, SourceOutcome>();
+      const merged = new Map<string, SourceItem>();
+      const errors: unknown[] = [];
+      for (const entry of accounts) {
+        const ref = accountRef(entry.source, entry.id);
+        try {
+          foldItems(merged, await listAccount(entry));
+          next.set(ref, { ok: true });
+        } catch (err) {
+          errors.push(err);
+          next.set(ref, failureOutcome(ref, err));
+        }
+      }
+      outcomes = next;
+      if (accounts.length > 0 && errors.length === accounts.length) throw errors[0];
+      return [...merged.values()];
     },
 
     async acquire(item: SourceItem): Promise<AcquiredAssets | null> {
@@ -198,6 +281,13 @@ export function makeYoutubeCollector(deps: { feeds?: FeedSource[]; includeMusic?
           return [];
         }
       };
+      const accounts = await resolveAccounts();
+      let cookiesFile: string | undefined;
+      for (const ref of item.accounts?.length ? item.accounts : [accountRef("youtube", "main")]) {
+        const entry = accounts.find((a) => accountRef(a.source, a.id) === ref);
+        cookiesFile = entry ? await usableCookiesFile(cookiesFileFor(entry)) : undefined;
+        if (cookiesFile) break;
+      }
       await fs.mkdir(CONFIG.YOUTUBE_VIDEOS_DIR, { recursive: true });
       await fs.mkdir(CONFIG.THUMB_DIR, { recursive: true });
       const egress = egressAddressOrDefault(CONFIG.EGRESS_INTERFACE);
@@ -207,7 +297,7 @@ export function makeYoutubeCollector(deps: { feeds?: FeedSource[]; includeMusic?
         listDir,
         outDir: CONFIG.YOUTUBE_VIDEOS_DIR,
         sourceAddress: egress ?? undefined,
-        cookiesFile: await usableCookiesFile(),
+        cookiesFile,
         thumbDir: CONFIG.THUMB_DIR,
         exists: (f) =>
           fs.access(f).then(

@@ -41,12 +41,13 @@ import {
 } from "../pipeline/source-policy.js";
 import { loadState } from "../pipeline/state.js";
 import { runSearchIndexer } from "../search/indexer.js";
-import { accountRef } from "../sources/accounts.js";
+import { accountRef, loadAccounts } from "../sources/accounts.js";
 import { loadLedger, saveLedger } from "../sources/attempts.js";
 import { backfillAccounts } from "../sources/backfill-accounts.js";
 import {
   type SourceOutcome,
   alertFailing,
+  failedCollectOutcomes,
   failingSources,
   loadAllHealth,
   loadHealth,
@@ -170,6 +171,8 @@ export async function runFullPipeline(options: PipelineOptions = {}): Promise<vo
   });
 
   const runCollectionStep = async (): Promise<StepCounts> => {
+    // A broken accounts.json fails the run here, rather than quietly falling back to .env.
+    await loadAccounts();
     const tagged = await backfillAccounts();
     if (tagged.metadata + tagged.store > 0) {
       console.log(`  [accounts] tagged ${tagged.metadata + tagged.store} untagged item(s) with their main account`);
@@ -193,7 +196,7 @@ export async function runFullPipeline(options: PipelineOptions = {}): Promise<vo
           if (c.source === "instagram") throw err;
           const error = String(err).split("\n")[0];
           console.error(`  [sources] ${c.source} collection failed: ${error}`);
-          sourceOutcomes.set(accountRef(c.source, "main"), { ok: false, error });
+          for (const [ref, outcome] of failedCollectOutcomes(c, error)) sourceOutcomes.set(ref, outcome);
           return [];
         }
       }),
@@ -255,7 +258,8 @@ export async function runFullPipeline(options: PipelineOptions = {}): Promise<vo
       const now = new Date();
       const { health } = finishSourceRun(sourceOutcomes, { health: await loadHealth(), now });
       await saveHealth(health);
-      await alertFailing(failingSources(await loadAllHealth(), now));
+      const allHealth = await loadAllHealth();
+      await alertFailing(failingSources(allHealth, now), allHealth);
     }
     console.log(`\n=== Acquisition — ${laneItems.length}/${items.length} item(s) acquired ===`);
     return { processed: laneItems.length, skipped: items.length - laneItems.length };

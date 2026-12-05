@@ -13,6 +13,7 @@ import {
   mergeAccounts,
   nextFreePort,
   parseAccounts,
+  signInCommand,
   suffixedPath,
 } from "../sources/accounts.js";
 
@@ -78,6 +79,8 @@ describe("helpers", () => {
   it("suffixedPath", () => {
     expect(suffixedPath("/v/x_incoming.json", "main")).toBe("/v/x_incoming.json");
     expect(suffixedPath("/v/x_incoming.json", "work")).toBe("/v/x_incoming.work.json");
+    expect(suffixedPath("/v/youtube-cookies.txt", "main")).toBe("/v/youtube-cookies.txt");
+    expect(suffixedPath("/v/youtube-cookies.txt", "work")).toBe("/v/youtube-cookies.work.txt");
   });
 
   it("labelsFor", () => {
@@ -117,5 +120,22 @@ describe("legacyAccounts", () => {
       profileDir: CONFIG.X_PROFILE_DIR,
       port: CONFIG.X_HARVEST_PORT,
     });
+  });
+});
+
+describe("signInCommand", () => {
+  it("opens chrome for instagram and x", () => {
+    const [ig, , x] = legacyAccounts();
+    expect(signInCommand({ ...ig, profileDir: "/p/ig" })).toBe(
+      'open -na "Google Chrome" --args --user-data-dir=/p/ig https://www.instagram.com/accounts/login/',
+    );
+    expect(signInCommand({ ...x, profileDir: "/p/x" })).toBe(
+      'open -na "Google Chrome" --args --user-data-dir=/p/x https://x.com/i/flow/login',
+    );
+  });
+
+  it("points youtube at the auth script", () => {
+    expect(signInCommand({ source: "youtube", id: "work" })).toBe("npm run youtube:auth -- --account work");
+    expect(signInCommand({ source: "youtube", id: "main" })).toBe("npm run youtube:auth");
   });
 });

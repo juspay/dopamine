@@ -99,25 +99,54 @@ export async function startLoopbackServer(timeoutMs = 300_000, expectedState?: s
   return { redirectUri: `http://127.0.0.1:${port}`, waitForCode: () => result, close };
 }
 
+const AUTH_USAGE = "usage: npm run youtube:auth -- [--account <id>]";
+
+/**
+ * The account id from `--account <id>` or `--account=<id>`; `main` for no arguments. Anything
+ * else throws, so a typo cannot overwrite main's token. Also throws on an id accounts.json would not accept.
+ */
+export function parseAuthArgs(argv: string[]): string {
+  if (argv.length === 0) return "main";
+  let id: string | undefined;
+  if (argv.length === 2 && argv[0] === "--account") id = argv[1];
+  else if (argv.length === 1 && argv[0].startsWith("--account=")) id = argv[0].slice("--account=".length);
+  else throw new Error(`unexpected arguments ${JSON.stringify(argv)}; ${AUTH_USAGE}`);
+  if (id === undefined || !/^[a-z0-9]+$/.test(id)) {
+    throw new Error(`invalid account id ${JSON.stringify(id)}: use lowercase letters and digits only`);
+  }
+  return id;
+}
+
 /** CLI: run the desktop consent flow in the browser and WRITE the refresh token to .env. */
 async function main(): Promise<void> {
   // Loaded here, not at module top: the pipeline imports this file and loads .env itself.
   await import("dotenv/config");
+  // After dotenv: accounts.js reads CONFIG, which must see .env (doctor.ts imports this file at the top).
+  const { accountsFor, envKeyFor, loadAccounts } = await import("../accounts.js");
+  const id = parseAuthArgs(process.argv.slice(2));
+  if (id !== "main" && !accountsFor(await loadAccounts(), "youtube").some((a) => a.id === id)) {
+    console.error(`No YouTube account "${id}" in accounts.json; add it first: npm run accounts:add -- youtube ${id}`);
+    process.exit(1);
+  }
   const clientId = process.env.YOUTUBE_CLIENT_ID;
   const clientSecret = process.env.YOUTUBE_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
     console.error("Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in .env before running this.");
     process.exit(1);
   }
+  const key = envKeyFor("YOUTUBE_REFRESH_TOKEN", id);
   const state = randomBytes(16).toString("hex");
   const loopback = await startLoopbackServer(300_000, state);
   const client = new OAuth2Client({ clientId, clientSecret, redirectUri: loopback.redirectUri });
   const authUrl = client.generateAuthUrl({
     access_type: "offline",
-    prompt: "consent",
+    prompt: "consent select_account",
     state,
     scope: ["https://www.googleapis.com/auth/youtube.readonly"],
   });
+  console.log(
+    `\nSigning in youtube:${id}; the token will be written to ${key}. Pick that Google account in the browser.`,
+  );
   console.log("\nOpen this URL in your browser and approve read-only YouTube access:\n\n" + authUrl + "\n");
   console.log("Waiting for Google to send you back here (up to 5 minutes)...");
   const code = await loopback.waitForCode();
@@ -128,8 +157,8 @@ async function main(): Promise<void> {
     );
     process.exit(1);
   }
-  upsertEnvVar(".env", "YOUTUBE_REFRESH_TOKEN", tokens.refresh_token);
-  console.log("\n✓ Wrote YOUTUBE_REFRESH_TOKEN to .env");
+  upsertEnvVar(".env", key, tokens.refresh_token);
+  console.log(`\n✓ Wrote ${key} to .env`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
