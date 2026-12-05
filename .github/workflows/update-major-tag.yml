@@ -11,15 +11,17 @@ jobs:
   update-tag:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      # Keeps credentials: the step below pushes the major tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 zizmor: ignore[artipacked]
         with:
           ref: ${{ github.event.release.tag_name }}
           fetch-depth: 0
+          persist-credentials: true
 
       - name: Update major version tag
         run: |
           set -euo pipefail
-          TAG="${{ github.event.release.tag_name }}"
+          TAG="${GITHUB_EVENT_RELEASE_TAG_NAME}"
           if [[ $TAG =~ ^v([0-9]+)\. ]]; then
             MAJOR="v${BASH_REMATCH[1]}"
             git config user.name "github-actions[bot]"
@@ -27,3 +29,5 @@ jobs:
             git tag -fa "$MAJOR" -m "Update $MAJOR to $TAG"
             git push origin "$MAJOR" --force
           fi
+        env:
+          GITHUB_EVENT_RELEASE_TAG_NAME: ${{ github.event.release.tag_name }}

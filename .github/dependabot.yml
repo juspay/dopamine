@@ -20,6 +20,8 @@ updates:
           - "minor"
           - "patch"
     ignore: []
+    cooldown:
+      default-days: 7
 
   # Keep the web dashboard's npm dependencies updated
   - package-ecosystem: "npm"
@@ -34,6 +36,8 @@ updates:
     commit-message:
       prefix: "deps"
       include: "scope"
+    cooldown:
+      default-days: 7
 
   # Keep GitHub Actions updated
   - package-ecosystem: "github-actions"
@@ -55,3 +59,5 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    cooldown:
+      default-days: 7
