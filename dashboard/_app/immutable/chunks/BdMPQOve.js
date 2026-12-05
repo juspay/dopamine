@@ -1,32 +1,32 @@
+import "./kArhq8yi.js";
 import {
-  D as e,
-  H as t,
-  I as n,
-  O as r,
-  T as i,
-  X as a,
-  Y as o,
-  ct as s,
-  dt as c,
-  f as l,
-  h as u,
-  i as d,
-  k as f,
-  nt as p,
-  st as m,
-} from "./BZ84wCgC.js";
-import "./xihTtKlq.js";
-import { d as h, f as g } from "./CtcZUmSy.js";
-import { d as _, o as v } from "./Dt5KBvTb.js";
-var y = f(`<span class="verif-dot svelte-niia12" role="img"></span>`),
-  b = f(`<span class="verif-pill-wrap svelte-niia12"><!></span>`);
-function x(f, x) {
-  s(x, !0);
-  let S = d(x, `size`, 3, `badge`),
-    C = p(() => g(x.score)),
-    w = p(() => h(x.score)),
-    T = p(() => (x.confidence == null ? n(C) : `${n(C)} (${Math.round(x.confidence * 100)}% confidence)`)),
-    E = p(() =>
+  $ as e,
+  B as t,
+  J as n,
+  M as r,
+  N as i,
+  ct as a,
+  et as o,
+  ft as s,
+  h as c,
+  i as l,
+  j as u,
+  k as d,
+  lt as f,
+  ut as p,
+  y as m,
+} from "./CEmUP5mX.js";
+import { d as h, o as g } from "./CoKja0Ud.js";
+import { d as _, f as v } from "./0vcjkheO.js";
+var y = i(`<span class="verif-dot svelte-niia12" role="img"></span>`),
+  b = i(`<span class="verif-pill-wrap svelte-niia12"><!></span>`);
+function x(i, x) {
+  p(x, !0);
+  let S = l(x, `size`, 3, `badge`),
+    C = a(() => v(x.score)),
+    w = a(() => _(x.score)),
+    T = a(() => (x.confidence == null ? t(C) : `${t(C)} (${Math.round(x.confidence * 100)}% confidence)`)),
+    E = a(() =>
       x.score === `verified_useful`
         ? `var(--ok-bg)`
         : x.score === `partially_verified`
@@ -35,7 +35,7 @@ function x(f, x) {
             ? `var(--bad-bg)`
             : `var(--neutral-bg)`,
     ),
-    D = p(() =>
+    D = a(() =>
       x.score === `verified_useful`
         ? `color-mix(in srgb, var(--ok)      28%, transparent)`
         : x.score === `partially_verified`
@@ -44,7 +44,7 @@ function x(f, x) {
             ? `color-mix(in srgb, var(--bad)     28%, transparent)`
             : `color-mix(in srgb, var(--neutral) 28%, transparent)`,
     ),
-    O = p(() =>
+    O = a(() =>
       x.score === `verified_useful`
         ? `color-mix(in srgb, var(--ok)      35%, transparent)`
         : x.score === `partially_verified`
@@ -54,43 +54,44 @@ function x(f, x) {
             : `color-mix(in srgb, var(--neutral) 35%, transparent)`,
     );
   var k = r(),
-    A = a(k),
-    j = (r) => {
-      v(r, {
+    A = o(k),
+    j = (e) => {
+      g(e, {
         get text() {
-          return n(T);
+          return t(T);
         },
         position: `top`,
-        children: (r) => {
-          var i = y();
-          t(() => {
-            u(i, `background:${n(w) ?? ``}`), l(i, `aria-label`, n(T));
+        children: (e) => {
+          var r = y();
+          n(() => {
+            m(r, `background:${t(w) ?? ``}`), c(r, `aria-label`, t(T));
           }),
-            e(r, i);
+            u(e, r);
         },
         $$slots: { default: !0 },
       });
     },
     M = (r) => {
-      var i = b();
-      _(o(i), {
+      var i = b(),
+        a = e(i);
+      h(a, {
         get text() {
-          return n(C);
+          return t(C);
         },
       }),
-        c(i),
-        t(() =>
-          u(
+        s(i),
+        n(() =>
+          m(
             i,
-            `--pill-color:${n(w) ?? ``};--pill-background:${n(E) ?? ``};--pill-hover-background:${n(D) ?? ``};--pill-hover-color:${n(w) ?? ``};--pill-border:1px solid ${n(O) ?? ``}`,
+            `--pill-color:${t(w) ?? ``};--pill-background:${t(E) ?? ``};--pill-hover-background:${t(D) ?? ``};--pill-hover-color:${t(w) ?? ``};--pill-border:1px solid ${t(O) ?? ``}`,
           ),
         ),
-        e(r, i);
+        u(r, i);
     };
-  i(A, (e) => {
+  d(A, (e) => {
     S() === `dot` ? e(j) : e(M, -1);
   }),
-    e(f, k),
-    m();
+    u(i, k),
+    f();
 }
 export { x as t };

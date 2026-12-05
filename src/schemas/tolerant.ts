@@ -39,9 +39,11 @@ const toBool = (v: unknown): boolean => {
 };
 
 function makeTolerant(t: z.ZodTypeAny): z.ZodTypeAny {
-  if (t instanceof z.ZodString) return z.any().transform(toStr);
-  if (t instanceof z.ZodNumber) return z.any().transform(toNum);
-  if (t instanceof z.ZodBoolean) return z.any().transform(toBool);
+  // `.optional()` so a MISSING key still reaches the coercion: from zod 4.6 a bare
+  // z.any() object field rejects an absent key as "expected nonoptional".
+  if (t instanceof z.ZodString) return z.any().optional().transform(toStr);
+  if (t instanceof z.ZodNumber) return z.any().optional().transform(toNum);
+  if (t instanceof z.ZodBoolean) return z.any().optional().transform(toBool);
   if (t instanceof z.ZodArray) {
     const el = makeTolerant((t as z.ZodArray<z.ZodTypeAny>).element);
     return z.preprocess((v) => (Array.isArray(v) ? v : v == null ? [] : [v]), z.array(el));

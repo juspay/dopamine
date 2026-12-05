@@ -22,7 +22,7 @@
   "files": ["dist", "README.md", "LICENSE"],
   "overrides": {
     "protobufjs": "^7.6.3",
-    "@grpc/grpc-js": "^1.14.4",
+    "@grpc/grpc-js": "^1.14.7",
     "@xmldom/xmldom": "^0.8.13"
   },
   "scripts": {
@@ -78,26 +78,26 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@types/compression": "^1.8.1",
     "chrome-remote-interface": "^0.33.3",
-    "compression": "^1.8.1",
+    "compression": "^1.8.2",
     "dotenv": "^16.4.0",
     "execa": "^9.0.0",
-    "express": "^4.19.0",
+    "express": "^4.22.3",
     "google-auth-library": "^10.7.0",
     "googleapis": "^173.0.0",
     "node-cron": "^3.0.3",
-    "react": "^19.2.7",
-    "zod": "^4.3.6"
+    "react": "^19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
-    "@commitlint/cli": "^21.1.0",
-    "@commitlint/config-conventional": "^21.1.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@semantic-release/commit-analyzer": "^13.0.1",
-    "@semantic-release/github": "^11.0.6",
-    "@semantic-release/release-notes-generator": "^14.1.0",
+    "@semantic-release/github": "^12.0.11",
+    "@semantic-release/release-notes-generator": "^14.1.1",
     "@types/chrome-remote-interface": "^0.34.0",
     "@types/express": "^4.17.21",
-    "@types/node": "^26.0.0",
+    "@types/node": "^26.6.11",
     "@types/node-cron": "^3.0.11",
     "@vitest/coverage-v8": "^4.1.2",
     "commitizen": "^4.3.2",
@@ -105,7 +105,7 @@
     "cz-conventional-changelog": "^3.3.0",
     "husky": "^9.1.7",
     "lint-staged": "^15.5.2",
-    "markdownlint-cli2": "^0.17.2",
+    "markdownlint-cli2": "^0.24.2",
     "semantic-release": "^24.2.9",
     "typescript": "^6.0.3",
     "vitest": "^4.1.2"
