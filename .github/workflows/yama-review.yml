@@ -68,7 +68,7 @@ jobs:
 
       - name: Checkout
         if: steps.gate.outputs.run == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -77,7 +77,7 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         id: yama
         continue-on-error: true
-        uses: juspay/yama@v2.6.0
+        uses: juspay/yama@fb05b9f62837ea0cba729c1c48dbe7f547f65d0c # v2.6.0
         with:
           github-token: ${{ secrets.YAMA_GITHUB_TOKEN }}
           ai-provider: litellm

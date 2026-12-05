@@ -23,16 +23,17 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Validate Single Commit Policy
         id: validate
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE_BRANCH="origin/${{ github.base_ref }}"
-            BRANCH_NAME="${{ github.head_ref }}"
+            BASE_BRANCH="origin/${GITHUB_BASE_REF}"
+            BRANCH_NAME="${GITHUB_HEAD_REF}"
 
             if [ "${{ github.event.pull_request.head.repo.id }}" != "${{ github.event.repository.id }}" ]; then
               echo "External contributor detected"
@@ -40,13 +41,13 @@ jobs:
               CURRENT_BRANCH="HEAD"
             else
               echo "Internal contributor detected"
-              git checkout "origin/${{ github.head_ref }}"
-              CURRENT_BRANCH="origin/${{ github.head_ref }}"
+              git checkout "origin/${GITHUB_HEAD_REF}"
+              CURRENT_BRANCH="origin/${GITHUB_HEAD_REF}"
             fi
           else
             BASE_BRANCH="origin/main"
             CURRENT_BRANCH="HEAD"
-            BRANCH_NAME="${{ github.ref_name }}"
+            BRANCH_NAME="${GITHUB_REF_NAME}"
           fi
 
           echo "Validating single commit policy..."
@@ -88,7 +89,7 @@ jobs:
       - name: Validate Commit Message Format
         if: steps.validate.outputs.status == 'compliant'
         run: |
-          COMMIT_MSG="${{ steps.validate.outputs.commit_message }}"
+          COMMIT_MSG="${STEPS_VALIDATE_OUTPUTS_COMMIT_MESSAGE}"
           echo "Validating commit message format: '$COMMIT_MSG'"
 
           if ! echo "$COMMIT_MSG" | grep -qE "^[a-z]+(\([^)]+\))?: .+"; then
@@ -104,11 +105,13 @@ jobs:
           fi
 
           echo "Commit message format is valid"
+        env:
+          STEPS_VALIDATE_OUTPUTS_COMMIT_MESSAGE: ${{ steps.validate.outputs.commit_message }}
 
       - name: Check for Merge Commits
         if: steps.validate.outputs.status == 'compliant'
         run: |
-          BASE_BRANCH="${{ steps.validate.outputs.base_branch }}"
+          BASE_BRANCH="${STEPS_VALIDATE_OUTPUTS_BASE_BRANCH}"
 
           MERGE_COMMITS=$(git rev-list --merges HEAD ^$BASE_BRANCH)
           if [ -n "$MERGE_COMMITS" ]; then
@@ -122,12 +125,14 @@ jobs:
           fi
 
           echo "No merge commits found"
+        env:
+          STEPS_VALIDATE_OUTPUTS_BASE_BRANCH: ${{ steps.validate.outputs.base_branch }}
 
       - name: Provide Squash Instructions
         if: steps.validate.outputs.status == 'violation'
         run: |
-          COMMIT_COUNT="${{ steps.validate.outputs.commits_ahead }}"
-          BRANCH_NAME="${{ steps.validate.outputs.branch_name }}"
+          COMMIT_COUNT="${STEPS_VALIDATE_OUTPUTS_COMMITS_AHEAD}"
+          BRANCH_NAME="${STEPS_VALIDATE_OUTPUTS_BRANCH_NAME}"
 
           echo "================================================================="
           echo "SINGLE COMMIT POLICY VIOLATION"
@@ -152,6 +157,9 @@ jobs:
           echo "================================================================="
 
           exit 1
+        env:
+          STEPS_VALIDATE_OUTPUTS_COMMITS_AHEAD: ${{ steps.validate.outputs.commits_ahead }}
+          STEPS_VALIDATE_OUTPUTS_BRANCH_NAME: ${{ steps.validate.outputs.branch_name }}
 
       - name: Check Comment Permissions
         if: steps.validate.outputs.status == 'compliant'
@@ -167,7 +175,7 @@ jobs:
 
       - name: Find existing comment
         if: steps.validate.outputs.status == 'compliant' && steps.check-permissions.outputs.can_comment == 'true'
-        uses: peter-evans/find-comment@v3
+        uses: peter-evans/find-comment@3eae4d37986fb5a8592848f6a574fdf654e61f9e # v3.1.0
         id: find-comment
         continue-on-error: true
         with:
@@ -177,7 +185,7 @@ jobs:
 
       - name: Post Success Comment
         if: steps.validate.outputs.status == 'compliant' && steps.check-permissions.outputs.can_comment == 'true'
-        uses: peter-evans/create-or-update-comment@v4
+        uses: peter-evans/create-or-update-comment@71345be0265236311c031f5c7866368bd1eff043 # v4.0.0
         continue-on-error: true
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -204,7 +212,7 @@ jobs:
       - name: Policy Summary
         if: always()
         run: |
-          STATUS="${{ steps.validate.outputs.status }}"
+          STATUS="${STEPS_VALIDATE_OUTPUTS_STATUS}"
           case $STATUS in
             "compliant")
               echo "STATUS: POLICY COMPLIANT — 1 commit, valid format, ready for merge"
@@ -219,3 +227,5 @@ jobs:
               echo "STATUS: UNKNOWN"
               ;;
           esac
+        env:
+          STEPS_VALIDATE_OUTPUTS_STATUS: ${{ steps.validate.outputs.status }}
