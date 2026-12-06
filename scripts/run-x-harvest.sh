@@ -26,6 +26,8 @@ fi
 NODE_BIN=""
 for candidate in \
   "$HOME/.nvm/versions/node/$([ -f "$HOME/.nvm/alias/default" ] && cat "$HOME/.nvm/alias/default" 2>/dev/null)/bin/node" \
+  "$HOME/.nvm/versions/node/v26.12.1/bin/node" \
+  "$HOME/.nvm/versions/node/v24.22.2/bin/node" \
   "$HOME/.nvm/versions/node/v24.14.1/bin/node" \
   "$HOME/Library/pnpm/nodejs/24.0.2/bin/node" \
   "/usr/local/bin/node" \
