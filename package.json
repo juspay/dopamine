@@ -118,7 +118,7 @@
     "@types/node-cron": "^3.0.11",
     "@vitest/coverage-v8": "^5.1.2",
     "commitizen": "^6.0.0",
-    "conventional-changelog-conventionalcommits": "^9.3.1",
+    "conventional-changelog-conventionalcommits": "^10.4.1",
     "cz-conventional-changelog": "^6.1.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.3",
