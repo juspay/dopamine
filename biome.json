@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -7,23 +7,22 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "ignore": [
-      "dist/**",
-      "node_modules/**",
-      "coverage/**",
-      "*.min.js",
-      "package-lock.json",
-      "CHANGELOG.md",
-      "web/**",
-      "dashboard/**/*.json",
-      "knowledge_base/**",
-      "logs/**",
-      "sandbox/**"
+    "includes": [
+      "**",
+      "!**/dist/**",
+      "!**/node_modules/**",
+      "!**/coverage/**",
+      "!**/*.min.js",
+      "!**/package-lock.json",
+      "!**/CHANGELOG.md",
+      "!**/web/**",
+      "!**/dashboard/**/*.json",
+      "!**/knowledge_base/**",
+      "!**/logs/**",
+      "!**/sandbox/**"
     ]
   },
-  "organizeImports": {
-    "enabled": true
-  },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
@@ -33,7 +32,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "complexity": {
         "noExcessiveCognitiveComplexity": "warn"
       },

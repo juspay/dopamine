@@ -97,7 +97,7 @@ app.get("/api/labels", rateLimit, async (_req, res) => {
 
 app.put("/api/labels/:id", rateLimit, express.json({ limit: "64kb" }), async (req, res) => {
   const id = req.params.id;
-  if (!isValidVideoId(id)) {
+  if (typeof id !== "string" || !isValidVideoId(id)) {
     res.status(400).json({ error: "invalid video id" });
     return;
   }
@@ -124,7 +124,7 @@ app.put("/api/labels/:id", rateLimit, express.json({ limit: "64kb" }), async (re
 
 app.delete("/api/labels/:id", rateLimit, async (req, res) => {
   const id = req.params.id;
-  if (!isValidVideoId(id)) {
+  if (typeof id !== "string" || !isValidVideoId(id)) {
     res.status(400).json({ error: "invalid video id" });
     return;
   }
@@ -155,7 +155,9 @@ app.use("/videos", express.static(path.resolve("videos"), { dotfiles: "deny", re
 // ---------------------------------------------------------------------------
 const ASSET_RE = /\.(?:js|mjs|css|map|json|ico|png|jpe?g|gif|webp|avif|svg|mp4|webm|mov|woff2?|ttf|eot|txt|xml|wasm)$/i;
 
-app.get("*", async (req, res) => {
+const readSpaShell = (): Promise<string> => fs.readFile(path.resolve("dashboard/index.html"), "utf-8");
+
+app.get(/(.*)/, rateLimit, async (req, res) => {
   if (req.method !== "GET" || !req.accepts("html")) {
     res.status(404).send("Not found");
     return;
@@ -165,7 +167,7 @@ app.get("*", async (req, res) => {
     return;
   }
   try {
-    res.type("html").send(await fs.readFile(path.resolve("dashboard/index.html"), "utf-8"));
+    res.type("html").send(await readSpaShell());
   } catch {
     res.status(404).send("Not found");
   }
