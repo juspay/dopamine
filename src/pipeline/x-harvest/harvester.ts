@@ -11,14 +11,25 @@ import "dotenv/config";
 import { type ChildProcess, spawn } from "node:child_process";
 import CDP from "chrome-remote-interface";
 import { egressAddressOrDefault, startEgressProxy } from "../../net/egress.js";
+import {
+  type AccountEntry,
+  accountRef,
+  accountsFor,
+  loadAccounts,
+  signInCommand,
+  suffixedPath,
+} from "../../sources/accounts.js";
+import { type SourceOutcome, loadHealth, recordSourceRun, saveHealth } from "../../sources/health.js";
 import type { XPost } from "../../sources/x/parse.js";
 import { CONFIG } from "../config.js";
 import { chromeArgs, waitForPort } from "../piggyback/chrome.js";
 import { loadState, writeJsonAtomic } from "../state.js";
 import {
   BrowserStartError,
+  type CaptureResult,
   type HarvestStatus,
   type PageDriver,
+  type StopReason,
   browserArgs,
   capture,
   clampScrolls,
@@ -94,18 +105,32 @@ function makeDriver(client: CDP.Client): PageDriver {
   };
 }
 
-export async function harvest(): Promise<number> {
-  const now = new Date();
-  const previous = await loadState<HarvestStatus | null>(CONFIG.STATE.X_HARVEST_STATUS, null);
-  const until = coolingOffUntil(previous, now);
-  if (until) {
-    console.log(`[x-harvest] cooling off until ${until} after "${previous?.last_stop}". Not running.`);
-    return 0;
-  }
+export interface XBrowser {
+  driver: PageDriver;
+  close(): Promise<void>;
+}
 
-  const stored = await loadState<XPost[]>(CONFIG.STATE.X_INCOMING, []);
-  const known = new Set((Array.isArray(stored) ? stored : []).map((p) => p?.id).filter((id) => typeof id === "string"));
+export interface XHarvestDeps {
+  accounts?: AccountEntry[];
+  /** Opens the account's browser. Tests inject a fake; the default starts Chrome. */
+  launch?: (entry: AccountEntry) => Promise<XBrowser>;
+  incomingFile?: string;
+  statusFile?: string;
+  healthFile?: string;
+  scrolls?: number;
+  pauseMs?: () => number;
+  initialMs?: number;
+}
 
+type AccountRun = { code: number; error?: string; coolingOff?: boolean };
+
+/** The status the account's lines are logged under: main keeps today's exact prefix. */
+const tag = (entry: AccountEntry): string =>
+  entry.id === "main" ? "[x-harvest]" : `[x-harvest] ${accountRef(entry.source, entry.id)}:`;
+
+async function launchChrome(entry: AccountEntry): Promise<XBrowser> {
+  const port = entry.port ?? CONFIG.X_HARVEST_PORT;
+  const profile = entry.profileDir ?? CONFIG.X_PROFILE_DIR;
   const egress = egressAddressOrDefault(CONFIG.EGRESS_INTERFACE);
   const proxy = egress
     ? await startEgressProxy({
@@ -113,32 +138,86 @@ export async function harvest(): Promise<number> {
         routeAllTraffic: true,
       })
     : undefined;
-  const args = browserArgs(
-    chromeArgs(CONFIG.X_HARVEST_PORT, CONFIG.X_PROFILE_DIR, { proxyUrl: proxy?.url }),
-    CONFIG.X_HARVEST_HEADLESS,
-  );
+  const args = browserArgs(chromeArgs(port, profile, { proxyUrl: proxy?.url }), CONFIG.X_HARVEST_HEADLESS);
   const chrome: ChildProcess = spawn(CHROME, args, { stdio: "ignore" });
   let client: CDP.Client | undefined;
+  const close = async (): Promise<void> => {
+    if (client) await client.close().catch(() => {});
+    chrome.kill();
+    await proxy?.close();
+  };
   try {
-    try {
-      await waitForPort(CONFIG.X_HARVEST_PORT, undefined, chrome);
-      client = await CDP({ port: CONFIG.X_HARVEST_PORT });
-    } catch (err) {
-      throw new BrowserStartError(String(err instanceof Error ? err.message : err).split("\n")[0]);
-    }
-    const scrolls = clampScrolls(CONFIG.X_HARVEST_SCROLLS);
-    const result = await capture(makeDriver(client), {
+    await waitForPort(port, undefined, chrome);
+    client = await CDP({ port });
+  } catch (err) {
+    await close();
+    throw new BrowserStartError(String(err instanceof Error ? err.message : err).split("\n")[0]);
+  }
+  return { driver: makeDriver(client), close };
+}
+
+function refuseRealChromeUnderTest(deps: XHarvestDeps): void {
+  if (!deps.launch && (process.env.NODE_ENV === "test" || process.env.VITEST)) {
+    throw new Error("harvest() refuses to launch real Chrome under test: no launch injected");
+  }
+}
+
+function logCaptured(
+  log: string,
+  result: CaptureResult,
+  merged: { posts: XPost[]; added: number },
+  scrolls: number,
+  previous: HarvestStatus | null,
+): void {
+  console.log(
+    `${log} captured ${result.posts.length} bookmark(s) from ${result.responses} response(s); ` +
+      `${merged.added} new, ${merged.posts.length} stored${result.unparsed > 0 ? `; ${result.unparsed} entr(ies) could not be read` : ""}`,
+  );
+  if (!result.reachedEnd && !previous?.reached_end) {
+    console.warn(
+      `${log} stopped at the scroll limit (${scrolls}) before the end of the feed. Older bookmarks are not captured yet; ` +
+        "each run continues until one reaches the end. Raise X_HARVEST_SCROLLS (up to 100) to go faster.",
+    );
+  }
+}
+
+function stopMessage(entry: AccountEntry, stop: StopReason): string {
+  const ref = accountRef(entry.source, entry.id);
+  return stop === "login-wall"
+    ? `${ref}: NOT SIGNED IN. Sign in once in its profile, close Chrome, then re-run: ${signInCommand(entry)}`
+    : `${ref}: X stopped the capture (${stop}); no capture will run for ${COOLOFF_NOTE}`;
+}
+
+/** Today's single-account body, with its files and browser taken from the account. Throws on a browser or format failure. */
+async function runXAccount(entry: AccountEntry, now: Date, deps: XHarvestDeps): Promise<AccountRun> {
+  const log = tag(entry);
+  const incomingFile = suffixedPath(deps.incomingFile ?? CONFIG.STATE.X_INCOMING, entry.id);
+  const statusFile = suffixedPath(deps.statusFile ?? CONFIG.STATE.X_HARVEST_STATUS, entry.id);
+  const previous = await loadState<HarvestStatus | null>(statusFile, null);
+  const until = coolingOffUntil(previous, now);
+  if (until) {
+    console.log(`${log} cooling off until ${until} after "${previous?.last_stop}". Not running.`);
+    return { code: 0, coolingOff: true };
+  }
+
+  const stored = await loadState<XPost[]>(incomingFile, []);
+  const known = new Set((Array.isArray(stored) ? stored : []).map((p) => p?.id).filter((id) => typeof id === "string"));
+
+  const browser = await (deps.launch ?? launchChrome)(entry);
+  try {
+    const scrolls = clampScrolls(deps.scrolls ?? CONFIG.X_HARVEST_SCROLLS);
+    const result = await capture(browser.driver, {
       scrolls,
       known,
       // Stopping early on known posts is only safe once a run has walked the whole feed.
       knownRunStop: previous?.reached_end ? KNOWN_RUN_STOP : null,
-      pauseMs,
-      initialMs: INITIAL_MS,
+      pauseMs: deps.pauseMs ?? pauseMs,
+      initialMs: deps.initialMs ?? INITIAL_MS,
     });
 
     // Whatever was read is kept, even when X then refused: the next run need not repeat it.
     const merged = mergeIncoming(stored, result.posts);
-    if (result.posts.length > 0) await writeJsonAtomic(CONFIG.STATE.X_INCOMING, merged.posts);
+    if (result.posts.length > 0) await writeJsonAtomic(incomingFile, merged.posts);
 
     const status = statusAfter(
       { stop: result.stop, captured: result.posts.length, added: merged.added, reachedEnd: result.reachedEnd },
@@ -146,35 +225,77 @@ export async function harvest(): Promise<number> {
       previous,
     );
     try {
-      await writeJsonAtomic(CONFIG.STATE.X_HARVEST_STATUS, status);
+      await writeJsonAtomic(statusFile, status);
     } catch (err) {
       // The exit code still tells the wrapper to cool off, which keeps its own marker.
-      console.error(`[x-harvest] could not write the status file: ${String(err).split("\n")[0]}`);
+      console.error(`${log} could not write the status file: ${String(err).split("\n")[0]}`);
     }
 
     if (result.stop !== "done") {
       console.error(
-        `[x-harvest] STOPPED: ${result.stop}. Nothing was retried and no capture will run for ${COOLOFF_NOTE}. ` +
+        `${log} STOPPED: ${result.stop}. Nothing was retried and no capture will run for ${COOLOFF_NOTE}. ` +
           `Kept ${result.posts.length} bookmark(s) read before the stop. Open the profile by hand to see what X is asking for (docs/x-harvest-setup.md).`,
       );
-      return exitCodeFor(result.stop);
+      const error = stopMessage(entry, result.stop);
+      return { code: exitCodeFor(result.stop), error };
     }
-    console.log(
-      `[x-harvest] captured ${result.posts.length} bookmark(s) from ${result.responses} response(s); ` +
-        `${merged.added} new, ${merged.posts.length} stored${result.unparsed > 0 ? `; ${result.unparsed} entr(ies) could not be read` : ""}`,
-    );
-    if (!result.reachedEnd && !previous?.reached_end) {
-      console.warn(
-        `[x-harvest] stopped at the scroll limit (${scrolls}) before the end of the feed. Older bookmarks are not captured yet; ` +
-          "each run continues until one reaches the end. Raise X_HARVEST_SCROLLS (up to 100) to go faster.",
-      );
-    }
-    return 0;
+    logCaptured(log, result, merged, scrolls, previous);
+    return { code: 0 };
   } finally {
-    if (client) await client.close().catch(() => {});
-    chrome.kill();
-    await proxy?.close();
+    await browser.close();
   }
+}
+
+/** Capture one account's bookmarks. Returns the exit code; a browser or format failure throws. */
+export async function harvestXAccount(entry: AccountEntry, now: Date, deps: XHarvestDeps = {}): Promise<number> {
+  refuseRealChromeUnderTest(deps);
+  return (await runXAccount(entry, now, deps)).code;
+}
+
+async function recordHealth(ref: string, outcome: SourceOutcome, file: string): Promise<void> {
+  try {
+    await saveHealth(recordSourceRun(await loadHealth(file), ref, outcome, new Date()), file);
+  } catch (err) {
+    console.error(`[x-harvest] could not record health for ${ref}: ${String(err).split("\n")[0]}`);
+  }
+}
+
+/** An account's run as the health file records it. */
+function outcomeOf(ref: string, run: AccountRun): SourceOutcome {
+  return run.code === 0 ? { ok: true } : { ok: false, error: run.error ?? `${ref}: exited with code ${run.code}` };
+}
+
+/** Runs one account without throwing: a browser or format failure becomes a failed run. */
+async function safeRun(entry: AccountEntry, now: Date, deps: XHarvestDeps): Promise<AccountRun> {
+  try {
+    return await runXAccount(entry, now, deps);
+  } catch (err) {
+    const message = String(err instanceof Error ? err.message : err).split("\n")[0];
+    console.error(`${tag(entry)} failed: ${message}`);
+    const ref = accountRef(entry.source, entry.id);
+    return { code: exitCodeFor(err instanceof Error ? err : new Error(String(err))), error: `${ref}: ${message}` };
+  }
+}
+
+/** Runs every X account in turn. Resolves to the exit code: non-zero only when every account failed. */
+export async function harvest(deps: XHarvestDeps = {}): Promise<number> {
+  refuseRealChromeUnderTest(deps);
+  const accounts = deps.accounts ?? accountsFor(await loadAccounts(), "x");
+  const now = new Date();
+  const failures: number[] = [];
+  // One account at a time, so X never sees two sessions from this machine at once.
+  for (const entry of accounts) {
+    const run = await safeRun(entry, now, deps);
+    // A cool-off ran nothing, so it says nothing about the account's health.
+    if (!run.coolingOff) {
+      const ref = accountRef(entry.source, entry.id);
+      await recordHealth(ref, outcomeOf(ref, run), deps.healthFile ?? CONFIG.STATE.HARVEST_HEALTH);
+    }
+    if (run.code !== 0) failures.push(run.code);
+  }
+  if (accounts.length === 0 || failures.length < accounts.length) return 0;
+  // Only code 5 is safe to retry (nothing was sent to X), so a mix reports the first other code.
+  return failures.find((c) => c !== 5) ?? 5;
 }
 
 if (process.argv[1]?.endsWith("x-harvest/harvester.js")) {

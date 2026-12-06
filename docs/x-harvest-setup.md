@@ -68,6 +68,15 @@ do that only once you have dealt with whatever X asked for.
 | `X_HARVEST_HEADLESS` | off | By default a Chrome window opens for about 20 seconds while the job runs. `1` runs with no window, but headless Chrome names itself `HeadlessChrome` to X, which a normal sign-in never does |
 | `DOPAMINE_EGRESS_INTERFACE` | unset | Send all HTTPS traffic, the browser included, out through this interface when a VPN blocks x.com. Google Cloud APIs (`googleapis.com`) stay on the default route, because Vertex AI refuses calls from the Wi-Fi address |
 
+**More accounts.** `npm run accounts:add -- x <id>` adds an account with its own profile
+(`~/.dopamine-x-profile-<id>`) and port (9480-9499). Unlike Instagram, a non-main X account needs
+no extra `.env` key: its profile and port live in `accounts.json`. Sign in with the command
+`accounts:add` prints. The harvest visits accounts one at a time, writes `videos/x_incoming.<id>.json`
+and `videos/x_harvest_status.<id>.json` per account (`main` keeps `x_incoming.json` and
+`x_harvest_status.json`), cools off per account, and records `x:<id>` in `harvest_health.json`.
+An account that is not signed in fails with its ref and sign-in command while the others still run.
+It exits non-zero only when every account failed.
+
 ## What ends up in Dopamine
 
 Each bookmark becomes an item `x_<post id>`: the post's text (the full text of a long

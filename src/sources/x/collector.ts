@@ -10,6 +10,7 @@ import { egressAddressOrDefault, egressGet } from "../../net/egress.js";
 import { CONFIG } from "../../pipeline/config.js";
 import { loadState } from "../../pipeline/state.js";
 import type { AcquiredAssets, SourceItem } from "../../types/index.js";
+import { type AccountEntry, accountRef, accountsFor, loadAccounts, mergeAccounts, suffixedPath } from "../accounts.js";
 import type { SourceCollector } from "../types.js";
 import { xPostToSourceItem } from "./map.js";
 import type { XPost } from "./parse.js";
@@ -103,12 +104,25 @@ export async function acquireX(item: SourceItem, d: XAcquireDeps): Promise<Acqui
 
 const YT_DLP_TIMEOUT_MS = 10 * 60_000;
 
-export function makeXCollector(): SourceCollector {
+export function makeXCollector(deps: { accounts?: AccountEntry[]; incomingFile?: string } = {}): SourceCollector {
   return {
     source: "x",
 
     async collect(): Promise<SourceItem[]> {
-      return itemsFromIncoming(await loadState<unknown>(CONFIG.STATE.X_INCOMING, []));
+      // Each account's capture lands in its own file (`main` keeps the legacy name); a missing file is [].
+      const accounts = deps.accounts ?? accountsFor(await loadAccounts(), "x");
+      const base = deps.incomingFile ?? CONFIG.STATE.X_INCOMING;
+      const byId = new Map<string, SourceItem>();
+      for (const a of accounts) {
+        const ref = accountRef(a.source, a.id);
+        const raw = await loadState<unknown>(suffixedPath(base, a.id), []);
+        for (const item of itemsFromIncoming(raw)) {
+          const seen = byId.get(item.id);
+          if (seen) seen.accounts = mergeAccounts(seen.accounts, [ref]);
+          else byId.set(item.id, { ...item, accounts: [ref] });
+        }
+      }
+      return [...byId.values()];
     },
 
     async acquire(item: SourceItem): Promise<AcquiredAssets | null> {
