@@ -2,11 +2,12 @@
 #
 # Powered by the published @juspay/yama action (https://github.com/juspay/yama).
 # Review rules come from this repo: Yama auto-loads CLAUDE.md and CONTRIBUTING.md,
-# plus the focus areas and blocking criteria in ./yama.config.yaml.
+# plus the focus areas and blocking criteria in ./skills/repo-conventions/SKILL.md.
+# Yama 6 reads config.json, MCP.json, prompts.json and skills/ from the repo root.
 #
 # This is a required status check (context "Yama PR Review"). It FAILS — and
-# blocks merge — only when Yama returns a BLOCKED verdict per yama.config.yaml
-# `blockingCriteria`, or when the review cannot complete. Ordinary comments /
+# blocks merge — only when Yama returns a BLOCKED verdict per the Blocking criteria in
+# skills/repo-conventions/SKILL.md, or when the review cannot complete. Ordinary comments /
 # CHANGES_REQUESTED do not fail the check.
 #
 # Required repository secrets (Settings -> Secrets and variables -> Actions):
@@ -77,29 +78,33 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         id: yama
         continue-on-error: true
-        uses: juspay/yama@fb05b9f62837ea0cba729c1c48dbe7f547f65d0c # v2.6.0
+        uses: juspay/yama@88ed0b9a84073be1b5ef18cdae7be324a188ef0f # v6.1.3
+        env:
+          LITELLM_BASE_URL: ${{ secrets.LITELLM_BASE_URL }}
+          LITELLM_API_KEY: ${{ secrets.LITELLM_API_KEY }}
         with:
-          github-token: ${{ secrets.YAMA_GITHUB_TOKEN }}
-          ai-provider: litellm
-          ai-model: private-large
-          litellm-base-url: ${{ secrets.LITELLM_BASE_URL }}
-          litellm-api-key: ${{ secrets.LITELLM_API_KEY }}
-          config-path: yama.config.yaml
-          skip-description-enhance: "true"
+          pr: ${{ github.event.pull_request.number }}
+          branch: ${{ github.event.pull_request.head.ref }}
+          vcs-token: ${{ secrets.YAMA_GITHUB_TOKEN }}
 
       - name: Enforce verdict
         if: steps.gate.outputs.run == 'true'
         env:
-          DECISION: ${{ steps.yama.outputs.decision }}
           OUTCOME: ${{ steps.yama.outcome }}
         run: |
-          echo "Yama decision: ${DECISION:-<none>} (action outcome: ${OUTCOME})"
-          if [ "$OUTCOME" != "success" ] && [ -z "$DECISION" ]; then
-            echo "::error::Yama could not complete the review (infrastructure error). Re-run this job to retry."
-            exit 1
+          # Yama 6 has no decision output: the last prompt prints one verdict line into the run log.
+          LOG="${RUNNER_TEMP}/yama-review.log"
+          DECISION=""
+          if [ -f "$LOG" ]; then
+            DECISION=$(grep -oE 'YAMA-VERDICT: (BLOCKED|OK)' "$LOG" | tail -1 | sed 's/^YAMA-VERDICT: //' || true)
           fi
+          echo "Yama decision: ${DECISION:-<none>} (action outcome: ${OUTCOME})"
           if [ "$DECISION" = "BLOCKED" ]; then
             echo "::error::Yama BLOCKED this PR. Resolve the blocking issues flagged in the review, then push an update."
             exit 1
           fi
-          echo "Yama review passed (decision=${DECISION:-APPROVED})."
+          if [ "$OUTCOME" != "success" ] && [ -z "$DECISION" ]; then
+            echo "::error::Yama could not complete the review (infrastructure error). Re-run this job to retry."
+            exit 1
+          fi
+          echo "Yama review passed (decision=${DECISION:-OK})."
