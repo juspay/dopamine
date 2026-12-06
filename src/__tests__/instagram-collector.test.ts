@@ -1,6 +1,15 @@
 // src/__tests__/instagram-collector.test.ts
-import { describe, it, expect } from "vitest";
-import { describeScriptFailure, collectorScriptsFor, batchToSourceItems } from "../sources/instagram/collector.js";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { CONFIG } from "../pipeline/config.js";
+import {
+  batchToSourceItems,
+  collectorScriptsFor,
+  describeScriptFailure,
+  makeInstagramCollector,
+} from "../sources/instagram/collector.js";
 import type { MetadataEntry } from "../types/index.js";
 
 describe("describeScriptFailure", () => {
@@ -69,5 +78,77 @@ describe("batchToSourceItems", () => {
   it("keeps only video entries (media_type 2) and maps them", () => {
     const out = batchToSourceItems([m("1", 2), m("2", 1), m("3", 2)]);
     expect(out.map((s) => s.id)).toEqual(["u_1.mp4", "u_3.mp4"]);
+  });
+});
+
+describe("makeInstagramCollector incoming files", () => {
+  const rec = (pk: string, accounts?: string[]): MetadataEntry =>
+    ({
+      pk,
+      code: `c${pk}`,
+      media_type: 2,
+      taken_at: null,
+      caption_text: null,
+      username: "u",
+      ...(accounts ? { accounts } : {}),
+    }) as MetadataEntry;
+
+  async function run(files: Record<string, MetadataEntry[]>, ids: string[]) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "igc-"));
+    const mutable = CONFIG as { IG_COLLECTOR: string };
+    const savedMode = mutable.IG_COLLECTOR;
+    const savedIncoming = CONFIG.STATE.METADATA_INCOMING;
+    const state = CONFIG.STATE as { METADATA_INCOMING: string };
+    mutable.IG_COLLECTOR = "piggyback";
+    state.METADATA_INCOMING = path.join(dir, "metadata.incoming.json");
+    try {
+      for (const [name, batch] of Object.entries(files))
+        await fs.writeFile(path.join(dir, name), JSON.stringify(batch));
+      const ingested: MetadataEntry[][] = [];
+      const c = makeInstagramCollector({
+        accounts: ids.map((id) => ({ source: "instagram" as const, id })),
+        ingest: async (b) => {
+          ingested.push(b);
+          return { added: b.length, updated: 0, total: b.length };
+        },
+      });
+      return { items: await c.collect(), ingested };
+    } finally {
+      mutable.IG_COLLECTOR = savedMode;
+      state.METADATA_INCOMING = savedIncoming;
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("concatenates every account's file and folds a shared pk into one item with both refs", async () => {
+    const { items, ingested } = await run(
+      {
+        "metadata.incoming.json": [rec("1", ["instagram:main"])],
+        "metadata.incoming.work.json": [rec("1", ["instagram:work"]), rec("2", ["instagram:work"])],
+      },
+      ["main", "work"],
+    );
+    expect(ingested).toHaveLength(1);
+    expect(items.map((i) => i.id).sort()).toHaveLength(2);
+    const one = items.find((i) => i.accounts?.length === 2);
+    expect(one?.accounts).toEqual(["instagram:main", "instagram:work"]);
+  });
+
+  it("treats an untagged entry as tagged with the account of the file it came from", async () => {
+    const { items } = await run(
+      {
+        "metadata.incoming.json": [rec("1")],
+        "metadata.incoming.work.json": [rec("1", ["instagram:work"])],
+      },
+      ["main", "work"],
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0].accounts).toEqual(["instagram:main", "instagram:work"]);
+  });
+
+  it("with only the legacy file, behaves as before", async () => {
+    const { items, ingested } = await run({ "metadata.incoming.json": [rec("1")] }, ["main", "work"]);
+    expect(ingested[0].map((e) => e.pk)).toEqual(["1"]);
+    expect(items).toHaveLength(1);
   });
 });

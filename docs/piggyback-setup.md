@@ -92,6 +92,14 @@ set `IG_COLLECTOR=instagrapi` (now incremental, low-volume) or `gallerydl`.
 | `IG_PIGGYBACK_PROFILE_DIR` | `~/.dopamine-ig-profile` | Chrome profile with the IG session |
 | `IG_PIGGYBACK_PORT` | `9455` | CDP remote-debugging port |
 | `IG_PIGGYBACK_SCROLLS` | `4` | saved-page scrolls (more = deeper backfill) |
+
+**More accounts.** `npm run accounts:add -- instagram <id>` adds an account with its own profile
+(`~/.dopamine-ig-profile-<id>`) and port (9460-9479). **Every non-main account needs `INSTAGRAM_USERNAME__<ID uppercased>` in `.env`**, for example
+`INSTAGRAM_USERNAME__WORK=handle` for id `work`. `accounts:add` does not set it, so add it by hand; without it
+that account's capture fails. Then sign in with the command `accounts:add` prints. The harvest
+visits accounts one at a time at the same scroll depth, writes `videos/metadata.incoming.<id>.json`
+per account (`main` keeps `metadata.incoming.json`), and records `instagram:<id>` in `harvest_health.json`.
+It exits non-zero only when every account failed.
 | `IG_PIGGYBACK_INITIAL_MS` | `6000` | wait after navigate before scrolling — raise if a scheduled/headless run captures 0 (launchd's Chrome renders the feed slower than interactive) |
 | `IG_PIGGYBACK_SCROLL_MS` | `2200` | pause between scrolls |
 | `IG_PIGGYBACK_SETTLE_MS` | `3000` | wait after the last scroll for in-flight responses to settle |
