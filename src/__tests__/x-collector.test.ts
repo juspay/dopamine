@@ -1,5 +1,9 @@
 // src/__tests__/x-collector.test.ts
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { makeXCollector } from "../sources/x/collector.js";
 import { type XAcquireDeps, acquireX, itemsFromIncoming, transcriptFor } from "../sources/x/collector.js";
 import { xPostToSourceItem } from "../sources/x/map.js";
 import type { XPost } from "../sources/x/parse.js";
@@ -146,5 +150,45 @@ describe("acquireX", () => {
   it("returns null for an item that is not an x post", async () => {
     const item = { ...xPostToSourceItem(post()), x: undefined };
     expect(await acquireX(item, deps())).toBeNull();
+  });
+});
+
+describe("collect across accounts", () => {
+  it("tags each file's posts with its account and folds a post two accounts bookmarked", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "x-collect-"));
+    try {
+      const file = path.join(dir, "x_incoming.json");
+      await fs.writeFile(file, JSON.stringify([post({ id: "10" })]));
+      await fs.writeFile(
+        path.join(dir, "x_incoming.work.json"),
+        JSON.stringify([post({ id: "10" }), post({ id: "11" })]),
+      );
+      const items = await makeXCollector({
+        accounts: [
+          { source: "x", id: "main" },
+          { source: "x", id: "work" },
+        ],
+        incomingFile: file,
+      }).collect();
+      expect(items.map((i) => [i.id, i.accounts])).toEqual([
+        ["x_10", ["x:main", "x:work"]],
+        ["x_11", ["x:work"]],
+      ]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("treats a missing account file as empty", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "x-collect-"));
+    try {
+      const items = await makeXCollector({
+        accounts: [{ source: "x", id: "work" }],
+        incomingFile: path.join(dir, "x_incoming.json"),
+      }).collect();
+      expect(items).toEqual([]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });

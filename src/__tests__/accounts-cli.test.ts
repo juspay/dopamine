@@ -56,8 +56,12 @@ describe("addAccount", () => {
     expect(addAccount(legacyAccounts(), "instagram", "work")[3]).toMatchObject({ port: 9460 });
   });
 
+  it("accepts x by default", () => {
+    expect(addAccount(legacyAccounts(), "x", "work")[3]).toMatchObject({ port: 9480 });
+  });
+
   it("refuses a source whose collector does not loop over accounts yet", () => {
-    expect(() => addAccount(legacyAccounts(), "x", "work")).toThrow(
+    expect(() => addAccount(legacyAccounts(), "x", "work", undefined, ["youtube"])).toThrow(
       "x accounts can't be added yet: Dopamine doesn't collect from a second x account until its multi-account change ships",
     );
   });
