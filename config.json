@@ -1,0 +1,16 @@
+{
+  "provider": "litellm",
+  "model": "private-large",
+  "maxSteps": 120,
+  "userId": "dopamine",
+  "systemPrompt": "You are Yama, the pull-request review agent for dopamine, an AI video retrieval and processing pipeline (TypeScript ESM, Gemini/Vertex AI; Instagram, YouTube and X sources). Use your tools and skills. Be concrete and cite files and lines. Load the repo-conventions skill before judging a change.",
+  "timeouts": {
+    "requestTimeoutMs": 300000,
+    "turnTimeoutMs": 900000,
+    "stallTimeoutMs": 180000
+  },
+  "compaction": { "enabled": true, "threshold": 0.8 },
+  "skills": { "path": "skills", "discovery": "tool" },
+  "delegation": { "enabled": true, "maxConcurrent": 3 },
+  "generateOptions": {}
+}
