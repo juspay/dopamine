@@ -22,7 +22,7 @@ export class AccountsFileError extends Error {
 }
 
 /** Each source joins when its collector loops over accounts. */
-export const MULTI_ACCOUNT_SOURCES: readonly SourceKind[] = ["youtube"];
+export const MULTI_ACCOUNT_SOURCES: readonly SourceKind[] = ["youtube", "instagram"];
 
 const ID_RE = /^[a-z0-9]+$/;
 

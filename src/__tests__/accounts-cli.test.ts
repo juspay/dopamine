@@ -52,12 +52,14 @@ describe("addAccount", () => {
     expect(out[3]).toMatchObject({ profileDir: path.join(home, ".dopamine-x-profile-alt"), port: 9480 });
   });
 
+  it("accepts instagram by default", () => {
+    expect(addAccount(legacyAccounts(), "instagram", "work")[3]).toMatchObject({ port: 9460 });
+  });
+
   it("refuses a source whose collector does not loop over accounts yet", () => {
-    for (const source of ["instagram", "x"] as const) {
-      expect(() => addAccount(legacyAccounts(), source, "work")).toThrow(
-        `${source} accounts can't be added yet: Dopamine doesn't collect from a second ${source} account until its multi-account change ships`,
-      );
-    }
+    expect(() => addAccount(legacyAccounts(), "x", "work")).toThrow(
+      "x accounts can't be added yet: Dopamine doesn't collect from a second x account until its multi-account change ships",
+    );
   });
 
   it("refuses a duplicate or bad id", () => {

@@ -1,14 +1,15 @@
+import fs from "node:fs/promises";
 // src/sources/instagram/collector.ts
 import path from "node:path";
-import fs from "node:fs/promises";
 import { execa } from "execa";
 import { CONFIG } from "../../pipeline/config.js";
-import { loadState } from "../../pipeline/state.js";
 import { ingestMetadata } from "../../pipeline/ingest.js";
+import { loadState } from "../../pipeline/state.js";
+import type { AcquiredAssets, MetadataEntry, SourceItem } from "../../types/index.js";
 import { getThumbnailPath } from "../../utils/video.js";
-import { igMetadataToSourceItem } from "./map.js";
-import type { MetadataEntry, AcquiredAssets, SourceItem } from "../../types/index.js";
+import { type AccountEntry, accountRef, accountsFor, loadAccounts, mergeAccounts, suffixedPath } from "../accounts.js";
 import type { SourceCollector } from "../types.js";
+import { igMetadataToSourceItem } from "./map.js";
 
 /**
  * Turn a failed scraper subprocess into an actionable error message.
@@ -78,7 +79,25 @@ export function batchToSourceItems(batch: MetadataEntry[]): SourceItem[] {
   return batch.filter((e) => e.media_type === 2).map(igMetadataToSourceItem);
 }
 
-export function makeInstagramCollector(): SourceCollector {
+/** Concatenate the batches, folding a pk several accounts saved into one entry carrying every ref. */
+export function foldBatches(batches: MetadataEntry[][]): MetadataEntry[] {
+  const byPk = new Map<string, MetadataEntry>();
+  for (const e of batches.flat()) {
+    const seen = byPk.get(String(e.pk));
+    if (!seen) {
+      byPk.set(String(e.pk), e);
+      continue;
+    }
+    const accounts = mergeAccounts(seen.accounts, e.accounts);
+    if (accounts.length > 0) seen.accounts = accounts;
+  }
+  return [...byPk.values()];
+}
+
+export function makeInstagramCollector(
+  deps: { accounts?: AccountEntry[]; ingest?: typeof ingestMetadata } = {},
+): SourceCollector {
+  const ingest = deps.ingest ?? ingestMetadata;
   return {
     source: "instagram",
 
@@ -89,8 +108,18 @@ export function makeInstagramCollector(): SourceCollector {
       }
       // Both capture paths deposit a batch here; ingest unions it into the
       // canonical, accumulating metadata.json (dedup by pk). Idempotent.
-      const batch = await loadState<MetadataEntry[]>(CONFIG.STATE.METADATA_INCOMING, []);
-      const { added, updated, total } = await ingestMetadata(batch);
+      // Each account's capture lands in its own file (`main` keeps the legacy name); a missing file is [].
+      const accounts = deps.accounts ?? accountsFor(await loadAccounts(), "instagram");
+      const batches = await Promise.all(
+        accounts.map(async (a) => {
+          const ref = accountRef(a.source, a.id);
+          const entries = await loadState<MetadataEntry[]>(suffixedPath(CONFIG.STATE.METADATA_INCOMING, a.id), []);
+          // An entry from an older harvester has no tag; the file it sits in says whose save it is.
+          return entries.map((e) => (e.accounts?.length ? e : { ...e, accounts: [ref] }));
+        }),
+      );
+      const batch = foldBatches(batches);
+      const { added, updated, total } = await ingest(batch);
       console.log(`  [ingest] +${added} new, ~${updated} refreshed, ${total} total → metadata.json`);
       return batchToSourceItems(batch);
     },

@@ -7,34 +7,40 @@
 // CDN video_url. This is the block-resistant primary capture path.
 import "dotenv/config"; // load .env before CONFIG evaluates (mirrors runner.ts / the py scripts)
 import fs from "node:fs/promises";
-import path from "node:path";
 import os from "node:os";
+import path from "node:path";
 import CDP from "chrome-remote-interface";
+import { egressAddressOrDefault, egressGet, startEgressProxy } from "../../net/egress.js";
+import {
+  type AccountEntry,
+  accountRef,
+  accountsFor,
+  envKeyFor,
+  loadAccounts,
+  signInCommand,
+  suffixedPath,
+} from "../../sources/accounts.js";
+import { type SourceOutcome, loadHealth, recordSourceRun, saveHealth } from "../../sources/health.js";
+import type { MetadataEntry } from "../../types/index.js";
 import { CONFIG } from "../config.js";
 import { ingestMetadata } from "../ingest.js";
-import { isSavedFeedUrl, webResponseToEntries } from "./map-web-media.js";
-import { egressAddressOrDefault, egressGet, startEgressProxy } from "../../net/egress.js";
 import { launchChrome, stopChrome, waitForPort } from "./chrome.js";
-import type { MetadataEntry } from "../../types/index.js";
+import { isSavedFeedUrl, webResponseToEntries } from "./map-web-media.js";
 
-const PORT = parseInt(process.env.IG_PIGGYBACK_PORT ?? "9455", 10);
-const PROFILE = process.env.IG_PIGGYBACK_PROFILE_DIR ?? path.join(os.homedir(), ".dopamine-ig-profile");
 // 4 scrolls reached only ~63 of the 462 saved items — the top ~14% of the feed.
 // Saves outside that window were never captured at all, and because the harvest
 // still exited 0 the gap was invisible: a 2026-08-18 deep run recovered 43 items
 // the daily job had never seen, two of them saved within the previous 48 hours.
 // Scrolling is self-limiting — once the feed is exhausted the extra iterations
 // return nothing — so this is bounded by the feed size, not by the number here.
-const SCROLLS = parseInt(process.env.IG_PIGGYBACK_SCROLLS ?? "40", 10);
+const SCROLLS = Number.parseInt(process.env.IG_PIGGYBACK_SCROLLS ?? "40", 10);
 // Timing knobs — defaults are generous enough for the slower headless Chrome that
 // launchd spawns: a 3.5s initial wait let the scrolls fire before the feed had
 // rendered, so scheduled runs captured nothing while interactive runs (faster
 // Chrome) worked. ~6s is reliable in both. All overridable for tuning.
-const INITIAL_MS = parseInt(process.env.IG_PIGGYBACK_INITIAL_MS ?? "6000", 10);
-const SCROLL_MS = parseInt(process.env.IG_PIGGYBACK_SCROLL_MS ?? "2200", 10);
-const SETTLE_MS = parseInt(process.env.IG_PIGGYBACK_SETTLE_MS ?? "3000", 10);
-const USER = process.env.INSTAGRAM_USERNAME ?? "";
-const SAVED_URL = `https://www.instagram.com/${USER}/saved/all-posts/`;
+const INITIAL_MS = Number.parseInt(process.env.IG_PIGGYBACK_INITIAL_MS ?? "6000", 10);
+const SCROLL_MS = Number.parseInt(process.env.IG_PIGGYBACK_SCROLL_MS ?? "2200", 10);
+const SETTLE_MS = Number.parseInt(process.env.IG_PIGGYBACK_SETTLE_MS ?? "3000", 10);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Download new videos straight from their (fresh, signed) CDN url — no IG API. */
@@ -68,25 +74,32 @@ async function downloadNew(entries: MetadataEntry[], egressAddress: string | nul
   return n;
 }
 
-export async function harvest(): Promise<void> {
-  if (!USER) throw new Error("INSTAGRAM_USERNAME must be set to build the saved-page URL");
-  // With DOPAMINE_EGRESS_INTERFACE set, the browser and the downloads leave through that
-  // interface, so a VPN that blocks Instagram on the default route does not stop the harvest.
-  const egressAddress = egressAddressOrDefault(CONFIG.EGRESS_INTERFACE);
-  const proxy = egressAddress
-    ? await startEgressProxy({
-        localAddress: () => egressAddressOrDefault(CONFIG.EGRESS_INTERFACE),
-        routeAllTraffic: true,
-      })
-    : undefined;
-  if (proxy) console.log(`[piggyback] sending traffic out through ${CONFIG.EGRESS_INTERFACE}`);
-  const chrome = launchChrome(PORT, PROFILE, { proxyUrl: proxy?.url });
+export type HarvestResult = { ok: true; batch: MetadataEntry[] } | { ok: false; error: string; code?: number };
+
+/** Capture one account's saved feed in its own Chrome profile and write its incoming file. */
+export async function harvestAccount(
+  entry: AccountEntry,
+  scrolls: number,
+  opts: { proxyUrl?: string } = {},
+): Promise<HarvestResult> {
+  const ref = accountRef(entry.source, entry.id);
+  const user = process.env[envKeyFor("INSTAGRAM_USERNAME", entry.id)] ?? "";
+  if (!user) {
+    return {
+      ok: false,
+      error: `${ref}: ${envKeyFor("INSTAGRAM_USERNAME", entry.id)} must be set to build the saved-page URL`,
+    };
+  }
+  const port = entry.port ?? 9455;
+  const profile = entry.profileDir ?? path.join(os.homedir(), ".dopamine-ig-profile");
+  const savedUrl = `https://www.instagram.com/${user}/saved/all-posts/`;
+  const chrome = launchChrome(port, profile, { proxyUrl: opts.proxyUrl });
   let client: CDP.Client | undefined;
   try {
     // Passing `chrome` lets the wait abort the moment the browser dies instead
     // of blaming the port after the full timeout.
-    await waitForPort(PORT, undefined, chrome);
-    client = await CDP({ port: PORT });
+    await waitForPort(port, undefined, chrome);
+    client = await CDP({ port });
     const { Network, Page, Runtime } = client;
     await Network.enable({});
     await Page.enable();
@@ -96,9 +109,9 @@ export async function harvest(): Promise<void> {
       if (isSavedFeedUrl(params.response.url)) savedRequestIds.push(params.requestId);
     });
 
-    await Page.navigate({ url: SAVED_URL });
+    await Page.navigate({ url: savedUrl });
     await sleep(INITIAL_MS); // initial load + first saved-feed fetch
-    for (let i = 0; i < SCROLLS; i++) {
+    for (let i = 0; i < scrolls; i++) {
       await Runtime.evaluate({ expression: "window.scrollTo(0, document.body.scrollHeight)" });
       await sleep(SCROLL_MS);
     }
@@ -106,13 +119,9 @@ export async function harvest(): Promise<void> {
 
     const loc = await Runtime.evaluate({ expression: "location.pathname" });
     if (String(loc.result?.value ?? "").includes("/accounts/login")) {
-      console.error(
-        `[piggyback] NOT LOGGED IN. Re-seed the profile:\n` +
-          `  open -a "Google Chrome" --args --user-data-dir="${PROFILE}" https://www.instagram.com/\n` +
-          `  (log in once, then close Chrome and re-run.)`,
-      );
-      process.exitCode = 2;
-      return;
+      const error = `${ref}: NOT LOGGED IN. Re-seed the profile, log in once, then close Chrome and re-run: ${signInCommand(entry)}`;
+      console.error(`[piggyback] ${error}`);
+      return { ok: false, error, code: 2 };
     }
 
     // 0 saved-feed responses = the feed never loaded (wrong INSTAGRAM_USERNAME,
@@ -120,13 +129,12 @@ export async function harvest(): Promise<void> {
     // failure, not a normal empty result — exit non-zero so the wrapper retries
     // and the failure is visible in `launchctl list` instead of silently passing.
     if (savedRequestIds.length === 0) {
-      console.error(
-        `[piggyback] captured 0 saved-feed responses — the saved page never loaded its feed. ` +
-          `Check INSTAGRAM_USERNAME (must be the saved-scraping account) and the session, or raise ` +
-          `IG_PIGGYBACK_INITIAL_MS. Exiting non-zero for retry.`,
-      );
-      process.exitCode = 3;
-      return;
+      const error =
+        `${ref}: captured 0 saved-feed responses — the saved page never loaded its feed. ` +
+        `Check ${envKeyFor("INSTAGRAM_USERNAME", entry.id)} (must be the saved-scraping account) and the session ` +
+        `(sign in again with: ${signInCommand(entry)}), or raise IG_PIGGYBACK_INITIAL_MS.`;
+      console.error(`[piggyback] ${error}`);
+      return { ok: false, error, code: 3 };
     }
 
     const entries: MetadataEntry[] = [];
@@ -142,19 +150,105 @@ export async function harvest(): Promise<void> {
 
     // dedup within this harvest by pk
     const byPk = new Map(entries.map((e) => [e.pk, e]));
-    const batch = [...byPk.values()];
-    console.log(`[piggyback] captured ${batch.length} saved item(s) from ${savedRequestIds.length} response(s)`);
+    const batch = [...byPk.values()].map((e) => ({ ...e, accounts: [ref] }));
+    console.log(
+      `[piggyback] ${ref}: captured ${batch.length} saved item(s) from ${savedRequestIds.length} response(s)`,
+    );
 
-    await fs.mkdir(path.dirname(CONFIG.STATE.METADATA_INCOMING), { recursive: true });
-    await fs.writeFile(CONFIG.STATE.METADATA_INCOMING, JSON.stringify(batch, null, 2), "utf8");
-    const { added, updated, total } = await ingestMetadata(batch);
-    const dl = await downloadNew(batch, egressAddress);
-    console.log(`[piggyback] ingest +${added} new, ~${updated} refreshed, ${total} total; downloaded ${dl} mp4(s)`);
+    const incoming = suffixedPath(CONFIG.STATE.METADATA_INCOMING, entry.id);
+    await fs.mkdir(path.dirname(incoming), { recursive: true });
+    await fs.writeFile(incoming, JSON.stringify(batch, null, 2), "utf8");
+    return { ok: true, batch };
   } finally {
     if (client) await client.close().catch(() => {});
     stopChrome(chrome);
+  }
+}
+
+export interface HarvestDeps {
+  accounts?: AccountEntry[];
+  scrolls?: number;
+  healthFile?: string;
+  capture?: (entry: AccountEntry, scrolls: number, opts: { proxyUrl?: string }) => Promise<HarvestResult>;
+  ingest?: (batch: MetadataEntry[]) => Promise<{ added: number; updated: number; total: number }>;
+  download?: (batch: MetadataEntry[], egressAddress: string | null) => Promise<number>;
+}
+
+type AccountRun = { outcome: SourceOutcome; code?: number };
+
+/** Capture one account, then ingest and download its batch. Never throws. */
+async function runAccount(
+  entry: AccountEntry,
+  d: Required<Pick<HarvestDeps, "capture" | "ingest" | "download">>,
+  scrolls: number,
+  proxyUrl: string | undefined,
+  egressAddress: string | null,
+): Promise<AccountRun> {
+  const ref = accountRef(entry.source, entry.id);
+  try {
+    const res = await d.capture(entry, scrolls, { proxyUrl });
+    if (!res.ok) return { outcome: { ok: false, error: res.error }, code: res.code };
+    const { added, updated, total } = await d.ingest(res.batch);
+    const dl = await d.download(res.batch, egressAddress);
+    console.log(
+      `[piggyback] ${ref}: ingest +${added} new, ~${updated} refreshed, ${total} total; downloaded ${dl} mp4(s)`,
+    );
+    return { outcome: { ok: true } };
+  } catch (err) {
+    const message = String(err instanceof Error ? err.message : err).split("\n")[0];
+    console.error(`[piggyback] ${ref} failed: ${message}`);
+    return { outcome: { ok: false, error: `${ref}: ${message}` } };
+  }
+}
+
+async function recordHealth(ref: string, outcome: SourceOutcome, file: string): Promise<void> {
+  try {
+    await saveHealth(recordSourceRun(await loadHealth(file), ref, outcome, new Date()), file);
+  } catch (err) {
+    console.error(`[piggyback] could not record health for ${ref}: ${String(err).split("\n")[0]}`);
+  }
+}
+
+function refuseRealChromeUnderTest(deps: HarvestDeps): void {
+  if (!deps.capture && (process.env.NODE_ENV === "test" || process.env.VITEST)) {
+    throw new Error("harvest() refuses to launch real Chrome under test: no capture injected");
+  }
+}
+
+export async function harvest(deps: HarvestDeps = {}): Promise<void> {
+  refuseRealChromeUnderTest(deps);
+  const accounts = deps.accounts ?? accountsFor(await loadAccounts(), "instagram");
+  const run = {
+    capture: deps.capture ?? harvestAccount,
+    ingest: deps.ingest ?? ((b: MetadataEntry[]) => ingestMetadata(b)),
+    download: deps.download ?? downloadNew,
+  };
+  // With DOPAMINE_EGRESS_INTERFACE set, the browser and the downloads leave through that
+  // interface, so a VPN that blocks Instagram on the default route does not stop the harvest.
+  const egressAddress = egressAddressOrDefault(CONFIG.EGRESS_INTERFACE);
+  const proxy = egressAddress
+    ? await startEgressProxy({
+        localAddress: () => egressAddressOrDefault(CONFIG.EGRESS_INTERFACE),
+        routeAllTraffic: true,
+      })
+    : undefined;
+  if (proxy) console.log(`[piggyback] sending traffic out through ${CONFIG.EGRESS_INTERFACE}`);
+  const failures: AccountRun[] = [];
+  try {
+    // One account at a time, so Instagram never sees two sessions from this machine at once.
+    for (const entry of accounts) {
+      const result = await runAccount(entry, run, deps.scrolls ?? SCROLLS, proxy?.url, egressAddress);
+      if (!result.outcome.ok) failures.push(result);
+      await recordHealth(
+        accountRef(entry.source, entry.id),
+        result.outcome,
+        deps.healthFile ?? CONFIG.STATE.HARVEST_HEALTH,
+      );
+    }
+  } finally {
     await proxy?.close();
   }
+  if (accounts.length > 0 && failures.length === accounts.length) process.exitCode = failures[0].code ?? 1;
 }
 
 if (process.argv[1]?.endsWith("harvester.js")) {
