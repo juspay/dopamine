@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openSearchDb } from "../search/db.js";
-import { buildSearchRecords, indexRecords, type SearchStates } from "../search/indexer.js";
+import { type SearchStates, buildSearchRecords, indexRecords } from "../search/indexer.js";
 
 const states: SearchStates = {
   knowledge: {
@@ -96,6 +96,33 @@ describe("indexRecords", () => {
     expect(count.n).toBe(0);
     const ftsCount = db.prepare("SELECT COUNT(*) AS n FROM videos_fts").get() as { n: number };
     expect(ftsCount.n).toBe(0);
+    db.close();
+  });
+
+  it("rewrites accounts on every run, even when the document hash is unchanged", async () => {
+    const db = openSearchDb(path.join(tmpDir, "search.db"));
+    const embedder = async (texts: string[]): Promise<number[][]> => texts.map(() => [1, 0, 0]);
+    const withAccounts = (accounts: string[] | undefined): SearchStates => ({
+      ...states,
+      items: new Map([["creator_1.mp4", { id: "creator_1.mp4", accounts } as never]]),
+    });
+    const read = () =>
+      db.prepare("SELECT accounts, doc_hash FROM videos WHERE id = 'creator_1'").get() as {
+        accounts: string;
+        doc_hash: string;
+      };
+
+    await indexRecords(db, buildSearchRecords(withAccounts(["youtube:main"])), embedder, "test-model");
+    const first = read();
+    expect(JSON.parse(first.accounts)).toEqual(["youtube:main"]);
+
+    await indexRecords(db, buildSearchRecords(withAccounts(["youtube:main", "youtube:work"])), embedder, "test-model");
+    const second = read();
+    expect(second.doc_hash).toBe(first.doc_hash);
+    expect(JSON.parse(second.accounts)).toEqual(["youtube:main", "youtube:work"]);
+
+    await indexRecords(db, buildSearchRecords(withAccounts(undefined)), embedder, "test-model");
+    expect(read().accounts).toBe("[]");
     db.close();
   });
 

@@ -26,6 +26,7 @@
   let projs    = $state<string[]>([]);
   let verif    = $state('all');
   let act      = $state('all');
+  let account  = $state('all');
   // Newest first by default: the library is a saved-content feed, so the
   // question it answers on arrival is "what came in recently". Quality
   // ranking stays one click away as 'Best first'.
@@ -39,6 +40,7 @@
     q     = sp.get('q')    ?? '';
     verif = sp.get('verif') ?? 'all';
     act = sp.get('act') ?? 'all';
+    account = sp.get('account') ?? 'all';
     sort  = sp.get('sort')  ?? 'date-desc';
     showThin = sp.get('thin') === '1';
     const rawCats = sp.get('cat');
@@ -55,6 +57,7 @@
     if (projs.length) url.searchParams.set('project', projs.join(',')); else url.searchParams.delete('project');
     if (verif !== 'all') url.searchParams.set('verif', verif); else url.searchParams.delete('verif');
     if (act !== 'all') url.searchParams.set('act', act); else url.searchParams.delete('act');
+    if (account !== 'all') url.searchParams.set('account', account); else url.searchParams.delete('account');
     if (sort !== 'date-desc') url.searchParams.set('sort', sort); else url.searchParams.delete('sort');
     if (showThin) url.searchParams.set('thin', '1'); else url.searchParams.delete('thin');
     goto(url.toString(), { replace: true, reset: false });
@@ -92,6 +95,14 @@
   const actColor = (v: string): string =>
     ({ 'apply-now': '#12924a', 'evaluate-later': '#0b8ea3', 'reference-only': '#a06a2c', skip: '#7d8896', untriaged: '#9aa0a6' })[v] ?? '#7d8896';
 
+  // ── Account options — one per distinct label; the select shows only when the
+  // data holds more than one, so a single-account library looks unchanged. ──
+  const accountOptions = $derived<SelectItem[]>([
+    { id: 'all', label: 'All accounts' },
+    ...[...new Set(all.flatMap((v) => v.labels ?? []))].sort().map((l) => ({ id: l, label: l })),
+  ]);
+  const showAccountSelect = $derived(accountOptions.length > 2);
+
   // ── Sort options — shaped for SUI Select (id + label) ───────────────────
   const SORT_OPTIONS: SelectItem[] = [
     { id: 'best',       label: 'Best first' },
@@ -119,6 +130,7 @@
     if (projs.length && !projs.some((p) => (v.appliesTo ?? []).includes(p))) return false;
     if (verif !== 'all' && v.verification !== verif) return false;
     if (act !== 'all' && v.actionability !== act) return false;
+    if (account !== 'all' && !(v.labels ?? []).includes(account)) return false;
     return true;
   }
 
@@ -193,6 +205,7 @@
     projs = [];
     verif = 'all';
     act   = 'all';
+    account = 'all';
     sort  = 'date-desc';
     showThin = false;
     syncUrl();
@@ -218,8 +231,16 @@
     }
   }
 
+  function handleAccountChange(values: string[]) {
+    const next = values[0];
+    if (next && next !== account) {
+      account = next;
+      syncUrl();
+    }
+  }
+
   const hasFilters = $derived(
-    q.trim() !== '' || cats.length > 0 || projs.length > 0 || verif !== 'all' || act !== 'all' || sort !== 'date-desc' || showThin
+    q.trim() !== '' || cats.length > 0 || projs.length > 0 || verif !== 'all' || act !== 'all' || account !== 'all' || sort !== 'date-desc' || showThin
   );
 </script>
 
@@ -250,6 +271,18 @@
         classes="videos-search-input"
       />
     </div>
+
+    <!-- Account — only when more than one account saved something -->
+    {#if showAccountSelect}
+      <div class="select-wrap">
+        <Select
+          items={accountOptions}
+          value={[account]}
+          onchange={handleAccountChange}
+          classes="videos-account-select"
+        />
+      </div>
+    {/if}
 
     <!-- Sort — SUI Select (single-select, no search) -->
     <div class="select-wrap">
@@ -452,7 +485,8 @@
     min-width: 150px;
   }
 
-  .select-wrap :global(.videos-sort-select) {
+  .select-wrap :global(.videos-sort-select),
+  .select-wrap :global(.videos-account-select) {
     width: 100%;
   }
 

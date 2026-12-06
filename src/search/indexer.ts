@@ -101,6 +101,8 @@ export interface SearchRecord {
   verification: string;
   implementability: number;
   usefulness: string;
+  /** Sorted refs of the accounts that saved it. Not hashed: rewritten on every run. */
+  accounts: string[];
   takeaways: string[];
   topics: string[];
   tags: string[];
@@ -273,6 +275,7 @@ function buildRecord(inputs: RecordInputs): SearchRecord {
     verification,
     implementability: anEntry?.implementability_score ?? 0,
     usefulness: anEntry?.usefulness_prediction ?? "unknown",
+    accounts: inputs.item?.accounts ?? [],
     takeaways,
     topics,
     tags,
@@ -356,14 +359,14 @@ function pruneAndUpsert(db: DatabaseSync, records: SearchRecord[]): void {
     const getHash = db.prepare("SELECT doc_hash FROM videos WHERE id = ?");
     const upsertVideo = db.prepare(`
       INSERT INTO videos (id, title, category, creator, taken_at, source_url, source, verification,
-                          implementability, usefulness, takeaways_json, topics_json, doc_hash)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                          implementability, usefulness, takeaways_json, topics_json, doc_hash, accounts)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET
         title=excluded.title, category=excluded.category, creator=excluded.creator,
         taken_at=excluded.taken_at, source_url=excluded.source_url, source=excluded.source,
         verification=excluded.verification, implementability=excluded.implementability,
         usefulness=excluded.usefulness, takeaways_json=excluded.takeaways_json,
-        topics_json=excluded.topics_json, doc_hash=excluded.doc_hash
+        topics_json=excluded.topics_json, doc_hash=excluded.doc_hash, accounts=excluded.accounts
     `);
     const insFts = db.prepare(`
       INSERT INTO videos_fts (id, title, transcript, visual_description, takeaways, topics, tags, tools, caption)
@@ -387,6 +390,7 @@ function pruneAndUpsert(db: DatabaseSync, records: SearchRecord[]): void {
         JSON.stringify(r.takeaways),
         JSON.stringify(r.topics),
         r.contentHash,
+        JSON.stringify(r.accounts),
       );
       if (prev === undefined || contentChanged) {
         delFts.run(r.id);

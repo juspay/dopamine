@@ -3,9 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { handleToolCall, TOOLS, type HandlerDeps } from "../mcp/handlers.js";
+import { type HandlerDeps, TOOLS, handleToolCall } from "../mcp/handlers.js";
 import { openSearchDb } from "../search/db.js";
-import { buildSearchRecords, indexRecords, type SearchStates } from "../search/indexer.js";
+import { type SearchStates, buildSearchRecords, indexRecords } from "../search/indexer.js";
+import type { AccountEntry } from "../sources/accounts.js";
 
 const states: SearchStates = {
   knowledge: {
@@ -75,6 +76,59 @@ describe("TOOLS", () => {
       "corpus_stats",
       "find_for_project",
     ]);
+  });
+});
+
+describe("search_corpus account and label filters", () => {
+  const accountsFile: AccountEntry[] = [
+    { source: "youtube", id: "main" },
+    { source: "youtube", id: "work", label: "work" },
+  ];
+
+  beforeEach(() => {
+    db.prepare("UPDATE videos SET accounts = ? WHERE id = 'a_1'").run(JSON.stringify(["youtube:work"]));
+    db.prepare(
+      "INSERT INTO videos (id, title, category, creator, accounts) VALUES ('z_9', 'Other cloakbrowser', 'Tech & Coding', 'z', ?)",
+    ).run(JSON.stringify(["youtube:main"]));
+    db.prepare("INSERT INTO videos_fts (id, title, transcript) VALUES ('z_9', 'Other', 'cloakbrowser bypass')").run();
+    deps = { ...deps, loadAccounts: async () => accountsFile };
+  });
+
+  type Hit = { id: string; accounts: string[]; labels: string[] };
+  const ids = async (args: Record<string, unknown>) => {
+    const out = await handleToolCall(deps, "search_corpus", { query: "cloakbrowser", ...args });
+    expect(out.isError).toBeUndefined();
+    return (parseJson(out) as { hits: Hit[] }).hits;
+  };
+
+  it("returns every row, with accounts and labels, when no filter is given", async () => {
+    const hits = await ids({});
+    expect(hits.map((h) => h.id).sort()).toEqual(["a_1", "z_9"]);
+    expect(hits.find((h) => h.id === "a_1")).toMatchObject({ accounts: ["youtube:work"], labels: ["work"] });
+    expect(hits.find((h) => h.id === "z_9")).toMatchObject({ accounts: ["youtube:main"], labels: ["youtube:main"] });
+  });
+
+  it("filters by label", async () => {
+    expect((await ids({ label: "work" })).map((h) => h.id)).toEqual(["a_1"]);
+  });
+
+  it("filters by account id and unions it with labels", async () => {
+    expect((await ids({ account: "youtube:main" })).map((h) => h.id)).toEqual(["z_9"]);
+    expect((await ids({ account: "youtube:main", label: "work" })).map((h) => h.id).sort()).toEqual(["a_1", "z_9"]);
+  });
+
+  it("accepts several comma-separated labels", async () => {
+    expect((await ids({ label: " work , nope " })).map((h) => h.id)).toEqual(["a_1"]);
+  });
+
+  it("returns no rows and no error for an unknown label", async () => {
+    expect(await ids({ label: "nope" })).toEqual([]);
+  });
+
+  it("declares account and label in the tool schema", () => {
+    const props = TOOLS[0].inputSchema.properties as Record<string, { description: string }>;
+    expect(props.account.description).toBe("Optional account id such as 'instagram:work'");
+    expect(props.label.description).toBe("Optional account label, or several separated by commas");
   });
 });
 

@@ -15,6 +15,8 @@ export interface SearchHit {
   sourceUrl: string;
   /** "instagram", "youtube", ... */
   source: string;
+  /** Sorted refs of the accounts that saved it, e.g. "youtube:work". */
+  accounts: string[];
   score: number;
 }
 
@@ -56,6 +58,16 @@ interface VideoRow {
   usefulness: string;
   takeaways_json: string;
   topics_json: string;
+  accounts: string;
+}
+
+function parseAccounts(raw: string | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((a): a is string => typeof a === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 function hydrateHit(db: DatabaseSync, id: string, score: number): SearchHit | null {
@@ -72,22 +84,60 @@ function hydrateHit(db: DatabaseSync, id: string, score: number): SearchHit | nu
     verification: row.verification,
     sourceUrl: row.source_url,
     source: row.source,
+    accounts: parseAccounts(row.accounts),
     score,
   };
+}
+
+function passesFilters(
+  hit: SearchHit,
+  opts: { category?: string; source?: string },
+  wanted: Set<string> | undefined,
+): boolean {
+  if (opts.category && hit.category !== opts.category) return false;
+  if (opts.source && hit.source !== opts.source) return false;
+  return wanted === undefined || hit.accounts.some((a) => wanted.has(a));
+}
+
+/** Ids of videos saved by at least one of `accounts`. */
+function idsForAccounts(db: DatabaseSync, accounts: string[]): Set<string> {
+  const wanted = new Set(accounts);
+  const rows = db.prepare("SELECT id, accounts FROM videos WHERE accounts != '[]'").all() as {
+    id: string;
+    accounts: string;
+  }[];
+  return new Set(rows.filter((r) => parseAccounts(r.accounts).some((a) => wanted.has(a))).map((r) => r.id));
 }
 
 export function hybridSearch(
   db: DatabaseSync,
   queryText: string,
   queryVector: ArrayLike<number> | null,
-  opts: { category?: string; source?: string; limit?: number; queryModel?: string } = {},
+  opts: {
+    category?: string;
+    source?: string;
+    /** Keep a hit only when its accounts intersect this list; undefined means no filter. */
+    accounts?: string[];
+    limit?: number;
+    queryModel?: string;
+  } = {},
 ): SearchResult {
   const limit = clampLimit(opts.limit, 10);
 
+  // The account filter narrows the candidate pools themselves, so a rarely
+  // used account still fills `limit` when its rows rank below the top pool.
+  const allowed = opts.accounts ? idsForAccounts(db, opts.accounts) : undefined;
+
   const ftsIds = (
-    db
-      .prepare("SELECT id FROM videos_fts WHERE videos_fts MATCH ? ORDER BY bm25(videos_fts) LIMIT ?")
-      .all(toFtsQuery(queryText), CANDIDATE_POOL) as { id: string }[]
+    allowed
+      ? (db
+          .prepare(
+            "SELECT id FROM videos_fts WHERE videos_fts MATCH ? AND id IN (SELECT value FROM json_each(?)) ORDER BY bm25(videos_fts) LIMIT ?",
+          )
+          .all(toFtsQuery(queryText), JSON.stringify([...allowed]), CANDIDATE_POOL) as { id: string }[])
+      : (db
+          .prepare("SELECT id FROM videos_fts WHERE videos_fts MATCH ? ORDER BY bm25(videos_fts) LIMIT ?")
+          .all(toFtsQuery(queryText), CANDIDATE_POOL) as { id: string }[])
   ).map((r) => r.id);
 
   let semanticIds: string[] = [];
@@ -103,6 +153,7 @@ export function hybridSearch(
       vector: Uint8Array;
     }[];
     semanticIds = embRows
+      .filter((r) => allowed === undefined || allowed.has(r.video_id))
       .map((r) => ({ id: r.video_id, sim: cosineSim(queryVector, blobToVector(r.vector)) }))
       .sort((a, b) => b.sim - a.sim)
       .slice(0, CANDIDATE_POOL)
@@ -114,12 +165,12 @@ export function hybridSearch(
   const usedSemantic = semanticIds.length > 0;
   const merged = rrfMerge(usedSemantic ? [ftsIds, semanticIds] : [ftsIds]);
 
+  const wanted = opts.accounts ? new Set(opts.accounts) : undefined;
   const hits: SearchHit[] = [];
   for (const { id, score } of merged) {
     const hit = hydrateHit(db, id, score);
     if (!hit) continue;
-    if (opts.category && hit.category !== opts.category) continue;
-    if (opts.source && hit.source !== opts.source) continue;
+    if (!passesFilters(hit, opts, wanted)) continue;
     hits.push(hit);
     if (hits.length >= limit) break;
   }
@@ -158,6 +209,7 @@ export function getVideo(db: DatabaseSync, id: string): VideoDetail | null {
     takenAt: row.taken_at,
     sourceUrl: row.source_url,
     source: row.source,
+    accounts: parseAccounts(row.accounts),
     verification: row.verification,
     implementability: row.implementability,
     usefulness: row.usefulness,

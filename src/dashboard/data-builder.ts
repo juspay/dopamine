@@ -26,10 +26,11 @@ import type { CatalogRecord } from "../agents/catalog.js";
 import { CONFIG } from "../pipeline/config.js";
 import { loadState } from "../pipeline/state.js";
 import { type ProjectBriefs, briefSourceCount } from "../schemas/brief.js";
+import { type AccountEntry, labelsFor, loadAccounts } from "../sources/accounts.js";
 import { loadItemIndex } from "../sources/store.js";
 import { type Takeaway, takeawayText, takeawayTitleText } from "../schemas/knowledge.js";
 import { type ActionabilityDisplay, type TriageFile, type Tier as TriageTier, UNTRIAGED } from "../schemas/triage.js";
-import type { MetadataEntry, VideoProperties } from "../types/index.js";
+import type { MetadataEntry, SourceItem, VideoProperties } from "../types/index.js";
 import { makeVideoId } from "../utils/video-id.js";
 import { catBg, catColor } from "./colors.js";
 import { type QualityInput, type Tier, qualityScore, tierOf } from "./quality.js";
@@ -84,6 +85,10 @@ interface IndexRecord {
   actionability: ActionabilityDisplay;
   /** Populated only when tier==='thin'; null otherwise. */
   thinReason: ThinReason | null;
+  /** Refs of the owner's accounts that saved this item, e.g. "instagram:work"; empty when unknown. */
+  accounts: string[];
+  /** One display label per entry of `accounts`; a removed account shows as its bare ref. */
+  labels: string[];
 }
 
 interface ActionableItem {
@@ -197,6 +202,14 @@ interface ProjectMappingsFileRaw {
 }
 
 /** Projects mapped to a video at medium+ confidence, deduped, for chips + facet. */
+export function accountFieldsFor(
+  item: SourceItem | undefined,
+  all: AccountEntry[],
+): { accounts: string[]; labels: string[] } {
+  const accounts = item?.accounts ?? [];
+  return { accounts, labels: labelsFor(accounts, all) };
+}
+
 export function appliesToFor(mappings: Record<string, ProjectMappingRaw[]>, id: string): string[] {
   const list = mappings[id] ?? [];
   const seen = new Set<string>();
@@ -442,6 +455,10 @@ export async function buildDashboardData(): Promise<void> {
   const triageFile = await loadState<TriageFile>(CONFIG.STATE.TRIAGE, {});
   const triageById = new Map<string, TriageTier>(Object.entries(triageFile).map(([id, e]) => [id, e.tier]));
   const itemIndex = await loadItemIndex();
+  const accountEntries = await loadAccounts().catch((err: unknown) => {
+    console.warn(`Accounts file unreadable, showing bare account refs: ${(err as Error).message}`);
+    return [] as AccountEntry[];
+  });
 
   console.log(`Catalog: ${catalog.length}, KB: ${Object.keys(knowledge).length}`);
   console.log(`Analysis: ${Object.keys(analysis).length}, Verif: ${Object.keys(verifications).length}`);
@@ -646,6 +663,7 @@ export async function buildDashboardData(): Promise<void> {
       tier,
       actionability,
       thinReason,
+      ...accountFieldsFor(item, accountEntries),
       code: code ?? "",
       pk,
       caption,
@@ -735,6 +753,8 @@ export async function buildDashboardData(): Promise<void> {
     tier: v.tier,
     actionability: v.actionability,
     thinReason: v.thinReason,
+    accounts: v.accounts,
+    labels: v.labels,
   }));
 
   const indexFile: IndexFile = { meta, videos: indexRecords };
@@ -774,6 +794,8 @@ export async function buildDashboardData(): Promise<void> {
       tier: v.tier,
       actionability: v.actionability,
       thinReason: v.thinReason,
+      accounts: v.accounts,
+      labels: v.labels,
       code: v.code,
       pk: v.pk,
       caption: v.caption,

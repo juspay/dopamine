@@ -9,6 +9,7 @@ import {
   searchTools,
   stats,
 } from "../search/query.js";
+import { type AccountEntry, accountRef, labelsFor, loadAccounts } from "../sources/accounts.js";
 import { type UsageLogger, tallyConfidence } from "./usage-log.js";
 
 /** Everything the tool dispatch needs from the host process — injectable for tests. */
@@ -19,6 +20,8 @@ export interface HandlerDeps {
   missingDbHelp: string;
   /** Optional so every existing caller and test keeps working untouched. */
   logUsage?: UsageLogger;
+  /** Defaults to the accounts file; injectable for tests. */
+  loadAccounts?: () => Promise<AccountEntry[]>;
 }
 
 export interface ToolContent {
@@ -46,6 +49,8 @@ export const TOOLS = [
       properties: {
         query: { type: "string", description: "Natural-language search query" },
         category: { type: "string", description: "Optional exact category filter, e.g. 'Tech & Coding'" },
+        account: { type: "string", description: "Optional account id such as 'instagram:work'" },
+        label: { type: "string", description: "Optional account label, or several separated by commas" },
         limit: { type: "number", description: "Max results (default 10)" },
       },
       required: ["query"],
@@ -106,18 +111,48 @@ function asConfidence(v: unknown): Confidence {
 type ToolArgs = Record<string, unknown>;
 type ToolFn = (deps: HandlerDeps, db: DatabaseSync, args: ToolArgs) => Promise<ToolContent> | ToolContent;
 
+/** Resolve the `account` and `label` args to account refs; `accounts` is undefined when neither is given. */
+async function resolveAccountFilter(
+  deps: HandlerDeps,
+  args: ToolArgs,
+): Promise<{ all: AccountEntry[]; accounts: string[] | undefined } | { error: string }> {
+  const account = typeof args.account === "string" ? args.account.trim() : "";
+  const labels = typeof args.label === "string" ? args.label.split(",").map((l) => l.trim()) : [];
+  const wantedLabels = new Set(labels.filter((l) => l !== ""));
+
+  let all: AccountEntry[] = [];
+  try {
+    all = await (deps.loadAccounts ?? loadAccounts)();
+  } catch (err) {
+    // Labels are decoration unless the caller filters by one.
+    if (wantedLabels.size > 0) return { error: err instanceof Error ? err.message : String(err) };
+  }
+  if (account === "" && wantedLabels.size === 0) return { all, accounts: undefined };
+  const fromLabels = all
+    .filter((a) => a.label !== undefined && wantedLabels.has(a.label))
+    .map((a) => accountRef(a.source, a.id));
+  return { all, accounts: [...new Set([...(account !== "" ? [account] : []), ...fromLabels])] };
+}
+
 const toolFns: Record<string, ToolFn> = {
   search_corpus: async (deps, db, args) => {
     const query = String(args.query ?? "");
     if (query === "") return errorContent("query is required");
+    const resolved = await resolveAccountFilter(deps, args);
+    if ("error" in resolved) return errorContent(resolved.error);
+    const { all, accounts } = resolved;
+
     const vector = await deps.getQueryVector(query);
-    return jsonContent(
-      hybridSearch(db, query, vector, {
-        category: typeof args.category === "string" ? args.category : undefined,
-        limit: clampLimit(args.limit, 10),
-        queryModel: deps.embeddingModel,
-      }),
-    );
+    const result = hybridSearch(db, query, vector, {
+      category: typeof args.category === "string" ? args.category : undefined,
+      accounts,
+      limit: clampLimit(args.limit, 10),
+      queryModel: deps.embeddingModel,
+    });
+    return jsonContent({
+      ...result,
+      hits: result.hits.map((h) => ({ ...h, labels: labelsFor(h.accounts, all) })),
+    });
   },
   get_video: (_deps, db, args) => {
     const detail = getVideo(db, String(args.id ?? ""));

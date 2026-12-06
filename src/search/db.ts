@@ -71,6 +71,7 @@ CREATE INDEX IF NOT EXISTS project_mappings_project ON project_mappings(project)
 const ADDED_COLUMNS: { table: string; column: string; decl: string }[] = [
   { table: "project_vectors", column: "model", decl: "TEXT NOT NULL DEFAULT ''" },
   { table: "videos", column: "source", decl: "TEXT NOT NULL DEFAULT 'instagram'" },
+  { table: "videos", column: "accounts", decl: "TEXT NOT NULL DEFAULT '[]'" },
 ];
 
 /** Migrate in any columns added after a table's original creation. */
