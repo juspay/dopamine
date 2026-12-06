@@ -35,14 +35,15 @@ import { t as le } from "../chunks/BuRKTjQB.js";
 import { t as ue } from "../chunks/DBmWrQzv.js";
 var de = o(`<span class="count-badge svelte-yxunt"> </span>`),
   fe = o(`<button class="clear-btn svelte-yxunt" type="button">Clear filters</button>`),
-  pe = o(`<button type="button"> </button>`),
-  me = o(`<button type="button"> <span class="cat-chip-count svelte-yxunt"> </span></button>`),
-  he = o(`<div class="cat-chips svelte-yxunt" role="group" aria-label="Filter by category"></div>`),
-  ge = o(`<div class="cat-chips svelte-yxunt" role="group" aria-label="Filter by project"></div>`),
-  _e = o(`<span class="verif-dot svelte-yxunt" aria-hidden="true"></span>`),
-  ve = o(`<button type="button"><!> </button>`),
-  ye = o(
-    `<div class="library-page svelte-yxunt"><div class="page-header svelte-yxunt"><div class="header-left svelte-yxunt"><h1 class="page-title svelte-yxunt">Library</h1> <!></div> <!></div> <div class="controls svelte-yxunt"><div class="search-wrap svelte-yxunt"><!></div> <div class="select-wrap svelte-yxunt"><!></div> <!></div> <!> <!> <div class="verif-pills svelte-yxunt" role="group" aria-label="Filter by verification"></div> <div class="verif-pills svelte-yxunt" role="group" aria-label="Filter by actionability"></div> <div class="results svelte-yxunt"><!></div></div>`,
+  pe = o(`<div class="select-wrap svelte-yxunt"><!></div>`),
+  me = o(`<button type="button"> </button>`),
+  he = o(`<button type="button"> <span class="cat-chip-count svelte-yxunt"> </span></button>`),
+  ge = o(`<div class="cat-chips svelte-yxunt" role="group" aria-label="Filter by category"></div>`),
+  _e = o(`<div class="cat-chips svelte-yxunt" role="group" aria-label="Filter by project"></div>`),
+  ve = o(`<span class="verif-dot svelte-yxunt" aria-hidden="true"></span>`),
+  ye = o(`<button type="button"><!> </button>`),
+  be = o(
+    `<div class="library-page svelte-yxunt"><div class="page-header svelte-yxunt"><div class="header-left svelte-yxunt"><h1 class="page-title svelte-yxunt">Library</h1> <!></div> <!></div> <div class="controls svelte-yxunt"><div class="search-wrap svelte-yxunt"><!></div> <!> <div class="select-wrap svelte-yxunt"><!></div> <!></div> <!> <!> <div class="verif-pills svelte-yxunt" role="group" aria-label="Filter by verification"></div> <div class="verif-pills svelte-yxunt" role="group" aria-label="Filter by actionability"></div> <div class="results svelte-yxunt"><!></div></div>`,
   );
 function E(r, o) {
   t(o, !0),
@@ -58,33 +59,36 @@ function E(r, o) {
     M = u(p([])),
     N = u(`all`),
     P = u(`all`),
-    F = u(`date-desc`),
-    I = u(!1);
+    F = u(`all`),
+    I = u(`date-desc`),
+    L = u(!1);
   f(() => {
     b(A, c(k).get(`q`) ?? ``, !0),
       b(N, c(k).get(`verif`) ?? `all`, !0),
       b(P, c(k).get(`act`) ?? `all`, !0),
-      b(F, c(k).get(`sort`) ?? `date-desc`, !0),
-      b(I, c(k).get(`thin`) === `1`);
+      b(F, c(k).get(`account`) ?? `all`, !0),
+      b(I, c(k).get(`sort`) ?? `date-desc`, !0),
+      b(L, c(k).get(`thin`) === `1`);
     let e = c(k).get(`cat`);
     b(j, e ? e.split(`,`).filter(Boolean) : [], !0);
     let t = c(k).get(`project`);
     b(M, t ? t.split(`,`).filter(Boolean) : [], !0);
   });
-  function L() {
+  function R() {
     let e = new URL(w.url.href);
     c(A).trim() ? e.searchParams.set(`q`, c(A).trim()) : e.searchParams.delete(`q`),
       c(j).length ? e.searchParams.set(`cat`, c(j).join(`,`)) : e.searchParams.delete(`cat`),
       c(M).length ? e.searchParams.set(`project`, c(M).join(`,`)) : e.searchParams.delete(`project`),
       c(N) === `all` ? e.searchParams.delete(`verif`) : e.searchParams.set(`verif`, c(N)),
       c(P) === `all` ? e.searchParams.delete(`act`) : e.searchParams.set(`act`, c(P)),
-      c(F) === `date-desc` ? e.searchParams.delete(`sort`) : e.searchParams.set(`sort`, c(F)),
-      c(I) ? e.searchParams.set(`thin`, `1`) : e.searchParams.delete(`thin`),
+      c(F) === `all` ? e.searchParams.delete(`account`) : e.searchParams.set(`account`, c(F)),
+      c(I) === `date-desc` ? e.searchParams.delete(`sort`) : e.searchParams.set(`sort`, c(I)),
+      c(L) ? e.searchParams.set(`thin`, `1`) : e.searchParams.delete(`thin`),
       ee(e.toString(), { replace: !0, reset: !1 });
   }
-  let R = x(() => (c(O) ? c(O).categories.map((e) => e.name) : [...new Set(c(E).map((e) => e.category))].sort())),
-    z = x(() => c(O)?.projects?.map((e) => e.name) ?? []),
-    be = [
+  let z = x(() => (c(O) ? c(O).categories.map((e) => e.name) : [...new Set(c(E).map((e) => e.category))].sort())),
+    B = x(() => c(O)?.projects?.map((e) => e.name) ?? []),
+    xe = [
       { value: `all`, label: `All` },
       { value: `verified_useful`, label: `Verified` },
       { value: `partially_verified`, label: `Partial` },
@@ -92,7 +96,7 @@ function E(r, o) {
       { value: `outdated`, label: `Outdated` },
       { value: `unknown`, label: `Not analysed` },
     ],
-    xe = [
+    Se = [
       { value: `all`, label: `All` },
       { value: `apply-now`, label: `Apply now` },
       { value: `evaluate-later`, label: `Evaluate later` },
@@ -100,7 +104,7 @@ function E(r, o) {
       { value: `skip`, label: `Saved` },
       { value: `untriaged`, label: `Not triaged` },
     ],
-    B = (e) =>
+    V = (e) =>
       ({
         "apply-now": `#12924a`,
         "evaluate-later": `#0b8ea3`,
@@ -108,7 +112,12 @@ function E(r, o) {
         skip: `#7d8896`,
         untriaged: `#9aa0a6`,
       })[e] ?? `#7d8896`,
-    Se = [
+    H = x(() => [
+      { id: `all`, label: `All accounts` },
+      ...[...new Set(c(E).flatMap((e) => e.labels ?? []))].sort().map((e) => ({ id: e, label: e })),
+    ]),
+    Ce = x(() => c(H).length > 2),
+    we = [
       { id: `best`, label: `Best first` },
       { id: `date-desc`, label: `Newest first` },
       { id: `date-asc`, label: `Oldest first` },
@@ -116,30 +125,31 @@ function E(r, o) {
       { id: `likes-desc`, label: `Most liked` },
       { id: `cat-asc`, label: `Category A–Z` },
     ],
-    V = { featured: 0, standard: 1, thin: 2 };
-  function H(e) {
+    U = { featured: 0, standard: 1, thin: 2 };
+  function Te(e) {
     let t = c(A).trim().toLowerCase();
     return !(
       (t &&
         ![e.title, e.username, e.fullName, e.category, e.subcategory, ...e.tags].join(` `).toLowerCase().includes(t)) ||
       (c(M).length && !c(M).some((t) => (e.appliesTo ?? []).includes(t))) ||
       (c(N) !== `all` && e.verification !== c(N)) ||
-      (c(P) !== `all` && e.actionability !== c(P))
+      (c(P) !== `all` && e.actionability !== c(P)) ||
+      (c(F) !== `all` && !(e.labels ?? []).includes(c(F)))
     );
   }
-  let Ce = x(() => {
+  let Ee = x(() => {
     let e = new Map();
-    for (let t of c(E)) (c(I) || t.tier !== `thin`) && H(t) && e.set(t.category, (e.get(t.category) ?? 0) + 1);
+    for (let t of c(E)) (c(L) || t.tier !== `thin`) && Te(t) && e.set(t.category, (e.get(t.category) ?? 0) + 1);
     return e;
   });
-  function U(e) {
-    return c(j).length && !c(j).includes(e.category) ? !1 : H(e);
+  function De(e) {
+    return c(j).length && !c(j).includes(e.category) ? !1 : Te(e);
   }
-  let we = x(() => () => {
-    let e = c(E).filter((e) => U(e) && (c(I) || e.tier !== `thin`));
-    switch (c(F)) {
+  let Oe = x(() => () => {
+    let e = c(E).filter((e) => De(e) && (c(L) || e.tier !== `thin`));
+    switch (c(I)) {
       case `best`:
-        e = [...e].sort((e, t) => V[e.tier] - V[t.tier] || t.quality - e.quality || t.date.localeCompare(e.date));
+        e = [...e].sort((e, t) => U[e.tier] - U[t.tier] || t.quality - e.quality || t.date.localeCompare(e.date));
         break;
       case `date-asc`:
         e = [...e].sort((e, t) => e.date.localeCompare(t.date));
@@ -158,59 +168,64 @@ function E(r, o) {
     }
     return e;
   });
-  function Te(e) {
-    b(j, c(j).includes(e) ? c(j).filter((t) => t !== e) : [...c(j), e], !0), L();
+  function ke(e) {
+    b(j, c(j).includes(e) ? c(j).filter((t) => t !== e) : [...c(j), e], !0), R();
   }
-  function Ee(e) {
-    b(M, c(M).includes(e) ? c(M).filter((t) => t !== e) : [...c(M), e], !0), L();
-  }
-  function De() {
-    b(A, ``), b(j, [], !0), b(M, [], !0), b(N, `all`), b(P, `all`), b(F, `date-desc`), b(I, !1), L();
-  }
-  function Oe() {
-    b(I, !c(I)), L();
-  }
-  let ke = x(() => (c(I) ? 0 : c(E).filter((e) => e.tier === `thin` && U(e)).length));
   function Ae(e) {
-    let t = e[0];
-    t && t !== c(F) && (b(F, t, !0), L());
+    b(M, c(M).includes(e) ? c(M).filter((t) => t !== e) : [...c(M), e], !0), R();
   }
-  let je = x(
+  function je() {
+    b(A, ``), b(j, [], !0), b(M, [], !0), b(N, `all`), b(P, `all`), b(F, `all`), b(I, `date-desc`), b(L, !1), R();
+  }
+  function Me() {
+    b(L, !c(L)), R();
+  }
+  let Ne = x(() => (c(L) ? 0 : c(E).filter((e) => e.tier === `thin` && De(e)).length));
+  function Pe(e) {
+    let t = e[0];
+    t && t !== c(I) && (b(I, t, !0), R());
+  }
+  function Fe(e) {
+    let t = e[0];
+    t && t !== c(F) && (b(F, t, !0), R());
+  }
+  let Ie = x(
     () =>
       c(A).trim() !== `` ||
       c(j).length > 0 ||
       c(M).length > 0 ||
       c(N) !== `all` ||
       c(P) !== `all` ||
-      c(F) !== `date-desc` ||
-      c(I),
+      c(F) !== `all` ||
+      c(I) !== `date-desc` ||
+      c(L),
   );
-  var W = ye(),
+  var W = be(),
     G = d(W),
     K = d(G),
-    Me = y(d(K), 2),
-    Ne = (e) => {
+    Le = y(d(K), 2),
+    Re = (e) => {
       var t = de(),
         r = v(t, !0);
-      _((e) => C(r, e), [() => c(we)().length.toLocaleString()]), n(e, t);
+      _((e) => C(r, e), [() => c(Oe)().length.toLocaleString()]), n(e, t);
     };
-  i(Me, (e) => {
-    c(D) && e(Ne);
+  i(Le, (e) => {
+    c(D) && e(Re);
   }),
     h(K);
-  var Pe = y(K, 2),
-    Fe = (e) => {
+  var ze = y(K, 2),
+    Be = (e) => {
       var t = fe();
-      s(`click`, t, De), n(e, t);
+      s(`click`, t, je), n(e, t);
     };
-  i(Pe, (e) => {
-    c(je) && e(Fe);
+  i(ze, (e) => {
+    c(Ie) && e(Be);
   }),
     h(G);
   var q = y(G, 2),
     J = d(q),
-    Ie = d(J);
-  le(Ie, {
+    Ve = d(J);
+  le(Ve, {
     get value() {
       return c(A);
     },
@@ -218,56 +233,78 @@ function E(r, o) {
     addFocusColor: !0,
     autoComplete: `off`,
     oninput: (e) => {
-      b(A, e, !0), L();
+      b(A, e, !0), R();
     },
     classes: `videos-search-input`,
   }),
     h(J);
-  var Y = y(J, 2),
-    Le = d(Y);
+  var He = y(J, 2),
+    Ue = (e) => {
+      var t = pe(),
+        r = d(t);
+      {
+        let e = x(() => [c(F)]);
+        ue(r, {
+          get items() {
+            return c(H);
+          },
+          get value() {
+            return c(e);
+          },
+          onchange: Fe,
+          classes: `videos-account-select`,
+        });
+      }
+      h(t), n(e, t);
+    };
+  i(He, (e) => {
+    c(Ce) && e(Ue);
+  });
+  var Y = y(He, 2),
+    We = d(Y);
   {
-    let e = x(() => [c(F)]);
-    ue(Le, {
+    let e = x(() => [c(I)]);
+    ue(We, {
       get items() {
-        return Se;
+        return we;
       },
       get value() {
         return c(e);
       },
-      onchange: Ae,
+      onchange: Pe,
       classes: `videos-sort-select`,
     });
   }
   h(Y);
-  var Re = y(Y, 2),
-    ze = (e) => {
-      var t = pe();
+  var Ge = y(Y, 2),
+    Ke = (e) => {
+      var t = me();
       let r;
       var i = v(t, !0);
       _(() => {
-        (r = S(t, 1, `thin-toggle svelte-yxunt`, null, r, { active: c(I) })),
-          g(t, `aria-pressed`, c(I)),
-          C(i, c(I) ? `Hide low-quality` : `Show ${c(ke)} low-quality`);
+        (r = S(t, 1, `thin-toggle svelte-yxunt`, null, r, { active: c(L) })),
+          g(t, `aria-pressed`, c(L)),
+          C(i, c(L) ? `Hide low-quality` : `Show ${c(Ne)} low-quality`);
       }),
-        s(`click`, t, Oe),
+        s(`click`, t, Me),
         n(e, t);
     };
-  i(Re, (e) => {
-    (c(I) || c(ke) > 0) && e(ze);
+  i(Ge, (e) => {
+    (c(L) || c(Ne) > 0) && e(Ke);
   }),
     h(q);
-  var Be = y(q, 2),
-    Ve = (t) => {
-      var r = he();
+  var qe = y(q, 2),
+    Je = (t) => {
+      var r = ge();
       m(
         r,
         21,
-        () => c(R),
+        () => c(z),
         e,
         (e, t) => {
           let r = x(() => c(j).includes(c(t))),
-            i = x(() => c(Ce).get(c(t)));
-          var a = me();
+            i = x(() => c(Ee).get(c(t)));
+          var a = he();
           let o;
           var u = d(a, !0),
             f = y(u),
@@ -283,27 +320,27 @@ function E(r, o) {
               },
               [() => oe(c(t)), () => ae(c(t))],
             ),
-            s(`click`, a, () => Te(c(t))),
+            s(`click`, a, () => ke(c(t))),
             n(e, a);
         },
       ),
         h(r),
         n(t, r);
     };
-  i(Be, (e) => {
-    c(R).length > 0 && e(Ve);
+  i(qe, (e) => {
+    c(z).length > 0 && e(Je);
   });
-  var X = y(Be, 2),
-    He = (t) => {
-      var r = ge();
+  var X = y(qe, 2),
+    Ye = (t) => {
+      var r = _e();
       m(
         r,
         21,
-        () => c(z),
+        () => c(B),
         e,
         (e, t) => {
           let r = x(() => c(M).includes(c(t)));
-          var i = pe();
+          var i = me();
           let a;
           var o = v(i);
           _(() => {
@@ -311,7 +348,7 @@ function E(r, o) {
               g(i, `aria-pressed`, c(r)),
               C(o, `→ ${c(t) ?? ``}`);
           }),
-            s(`click`, i, () => Ee(c(t))),
+            s(`click`, i, () => Ae(c(t))),
             n(e, i);
         },
       ),
@@ -319,21 +356,21 @@ function E(r, o) {
         n(t, r);
     };
   i(X, (e) => {
-    c(z).length > 0 && e(He);
+    c(B).length > 0 && e(Ye);
   });
   var Z = y(X, 2);
   m(
     Z,
     21,
-    () => be,
+    () => xe,
     e,
     (e, t) => {
       let r = x(() => c(N) === c(t).value);
-      var a = ve();
+      var a = ye();
       let o;
       var u = d(a),
         f = (e) => {
-          var r = _e();
+          var r = ve();
           _((e) => l(r, `background:${e ?? ``}`), [() => T(c(t).value)]), n(e, r);
         };
       i(u, (e) => {
@@ -351,7 +388,7 @@ function E(r, o) {
           [() => (c(t).value === `all` ? `` : `--pill-color:${T(c(t).value)}`)],
         ),
         s(`click`, a, () => {
-          b(N, c(t).value, !0), L();
+          b(N, c(t).value, !0), R();
         }),
         n(e, a);
     },
@@ -361,16 +398,16 @@ function E(r, o) {
   m(
     Q,
     21,
-    () => xe,
+    () => Se,
     e,
     (e, t) => {
       let r = x(() => c(P) === c(t).value);
-      var a = ve();
+      var a = ye();
       let o;
       var u = d(a),
         f = (e) => {
-          var r = _e();
-          _((e) => l(r, `background:${e ?? ``}`), [() => B(c(t).value)]), n(e, r);
+          var r = ve();
+          _((e) => l(r, `background:${e ?? ``}`), [() => V(c(t).value)]), n(e, r);
         };
       i(u, (e) => {
         c(t).value !== `all` && e(f);
@@ -384,24 +421,24 @@ function E(r, o) {
               l(a, e),
               C(p, ` ${c(t).label ?? ``}`);
           },
-          [() => (c(t).value === `all` ? `` : `--pill-color:${B(c(t).value)}`)],
+          [() => (c(t).value === `all` ? `` : `--pill-color:${V(c(t).value)}`)],
         ),
         s(`click`, a, () => {
-          b(P, c(t).value, !0), L();
+          b(P, c(t).value, !0), R();
         }),
         n(e, a);
     },
   ),
     h(Q);
   var $ = y(Q, 2),
-    Ue = d($),
-    We = (e) => {
+    Xe = d($),
+    Ze = (e) => {
       ce(e, { label: `Loading library…` });
     },
-    Ge = (e) => {
+    Qe = (e) => {
       {
-        let t = x(() => c(we)()),
-          n = x(() => (c(je) ? `No videos match your filters. Try adjusting or clearing them.` : `No videos found.`));
+        let t = x(() => c(Oe)()),
+          n = x(() => (c(Ie) ? `No videos match your filters. Try adjusting or clearing them.` : `No videos found.`));
         se(e, {
           get items() {
             return c(t);
@@ -412,8 +449,8 @@ function E(r, o) {
         });
       }
     };
-  i(Ue, (e) => {
-    c(D) ? e(Ge, -1) : e(We);
+  i(Xe, (e) => {
+    c(D) ? e(Qe, -1) : e(Ze);
   }),
     h($),
     h(W),

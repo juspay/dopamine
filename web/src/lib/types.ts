@@ -44,6 +44,10 @@ export interface IndexRecord {
   tier: Tier;
   actionability: ActionabilityTier;
   thinReason: ThinReason | null;
+  /** Refs of the owner's accounts that saved this item, e.g. "instagram:work"; empty when unknown. */
+  accounts: string[];
+  /** One display label per entry of `accounts`. */
+  labels: string[];
 }
 
 export interface ActionableItem {

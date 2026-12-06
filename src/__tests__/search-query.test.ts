@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openSearchDb } from "../search/db.js";
-import { buildSearchRecords, indexRecords, type SearchStates } from "../search/indexer.js";
+import { openSearchDb, vectorToBlob } from "../search/db.js";
+import { type SearchStates, buildSearchRecords, indexRecords } from "../search/indexer.js";
 import { clampLimit, getVideo, hybridSearch, searchTools, stats, toFtsQuery } from "../search/query.js";
 
 function kb(transcript: string, takeaway: string, topics: string[]) {
@@ -185,5 +185,64 @@ describe("stats", () => {
     expect(s.model).toBe("test-model");
     expect(s.categories.find((c) => c.name === "Tech & Coding")?.count).toBe(2);
     expect(s.builtAt).not.toBe("");
+  });
+});
+
+describe("hybridSearch account filter", () => {
+  function tag(id: string, accounts: string[]) {
+    db.prepare("UPDATE videos SET accounts = ? WHERE id = ?").run(JSON.stringify(accounts), id);
+  }
+
+  it("keeps only hits whose accounts intersect the list", () => {
+    tag("a_1", ["youtube:main"]);
+    tag("b_2", ["youtube:work"]);
+    const q = "cloudflare terminal remote";
+    const all = hybridSearch(db, q, null).hits.map((h) => h.id);
+    expect(all).toEqual(expect.arrayContaining(["a_1", "b_2"]));
+    const work = hybridSearch(db, q, null, { accounts: ["youtube:work"] });
+    expect(work.hits.map((h) => h.id)).toEqual(["b_2"]);
+    expect(work.hits[0].accounts).toEqual(["youtube:work"]);
+  });
+
+  it("returns no hits, without error, for an empty or unmatched account list", () => {
+    tag("a_1", ["youtube:main"]);
+    expect(hybridSearch(db, "cloudflare", null, { accounts: [] }).hits).toEqual([]);
+    expect(hybridSearch(db, "cloudflare", null, { accounts: ["youtube:nope"] }).hits).toEqual([]);
+  });
+
+  it("does not filter when accounts is undefined", () => {
+    const hits = hybridSearch(db, "cloudflare", null, {}).hits;
+    expect(hits[0].id).toBe("a_1");
+    expect(hits[0].accounts).toEqual([]);
+  });
+
+  it("fills the limit from rare-account rows that rank below the candidate pool", () => {
+    const insVideo = db.prepare(
+      "INSERT INTO videos (id, title, category, creator, accounts) VALUES (?, 'T', 'Tech & Coding', 'x', ?)",
+    );
+    const insFts = db.prepare("INSERT INTO videos_fts (id, title, transcript) VALUES (?, 'T', ?)");
+    const insEmb = db.prepare(
+      "INSERT INTO embeddings (video_id, model, dims, vector, text_hash) VALUES (?, 'test-model', 3, ?, 'h')",
+    );
+    for (let i = 0; i < 60; i++) {
+      insVideo.run(`main_${i}`, JSON.stringify(["youtube:main"]));
+      insFts.run(`main_${i}`, "zebra zebra zebra zebra");
+      insEmb.run(`main_${i}`, vectorToBlob([0, 0, 1]));
+    }
+    for (let i = 0; i < 3; i++) {
+      insVideo.run(`work_${i}`, JSON.stringify(["youtube:work"]));
+      insFts.run(`work_${i}`, `zebra ${"filler ".repeat(200)}`);
+      insEmb.run(`work_${i}`, vectorToBlob([1, 0, 0]));
+    }
+    const kw = hybridSearch(db, "zebra", null, { accounts: ["youtube:work"], limit: 10 });
+    expect(kw.hits.map((h) => h.id).sort()).toEqual(["work_0", "work_1", "work_2"]);
+    const vec = hybridSearch(db, "zzz-nomatch", [0, 0, 1], {
+      accounts: ["youtube:work"],
+      limit: 10,
+      queryModel: "test-model",
+    });
+    expect(vec.hits.map((h) => h.id).sort()).toEqual(["work_0", "work_1", "work_2"]);
+    // Without a filter the 60 stronger rows fill the page, as before.
+    expect(hybridSearch(db, "zebra", null, { limit: 10 }).hits.every((h) => h.id.startsWith("main_"))).toBe(true);
   });
 });

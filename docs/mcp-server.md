@@ -38,7 +38,7 @@ which project's session spawns it.
 
 | Tool | Input | Returns |
 |------|-------|---------|
-| `search_corpus` | `query` (required), `category?`, `limit?` (default 10) | Ranked hits: id, title, category, creator, key takeaways, top tools, verification, source URL — plus the retrieval `mode` |
+| `search_corpus` | `query` (required), `category?`, `account?` (e.g. `instagram:work`), `label?` (an account label, or several separated by commas), `limit?` (default 10) | Ranked hits: id, title, category, creator, key takeaways, top tools, verification, source URL, accounts and their labels — plus the retrieval `mode`. `account` and `label` are unioned; an unknown label returns no hits |
 | `get_video` | `id` (from search results) | Full record: transcript, visual description, takeaways, topics, all tools with URLs and liveness status, verification |
 | `search_tools` | `query` (required), `type?` (`tool_install` \| `workflow` \| `technique` \| `api_setup` \| `code_snippet` \| `link`), `limit?` (default 15) | Tool records with live-checked URLs and the source video |
 | `corpus_stats` | — | Totals, per-category counts, embedding coverage, index build time and model |

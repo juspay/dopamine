@@ -51,6 +51,20 @@ describe("openSearchDb", () => {
     db2.close();
   });
 
+  it("adds the accounts column to a DB created before it existed", () => {
+    const p = path.join(tmpDir, "old.db");
+    const old = new DatabaseSync(p);
+    old.exec(
+      "CREATE TABLE videos (id TEXT PRIMARY KEY, title TEXT NOT NULL, category TEXT NOT NULL, creator TEXT NOT NULL, taken_at TEXT NOT NULL DEFAULT '', source_url TEXT NOT NULL DEFAULT '', verification TEXT NOT NULL DEFAULT 'unknown', implementability REAL NOT NULL DEFAULT 0, usefulness TEXT NOT NULL DEFAULT 'unknown', takeaways_json TEXT NOT NULL DEFAULT '[]', topics_json TEXT NOT NULL DEFAULT '[]', doc_hash TEXT NOT NULL DEFAULT '')",
+    );
+    old.prepare("INSERT INTO videos (id, title, category, creator) VALUES ('v', 't', 'c', 'u')").run();
+    old.close();
+    const db = openSearchDb(p);
+    const row = db.prepare("SELECT accounts FROM videos WHERE id = 'v'").get() as { accounts: string };
+    expect(row.accounts).toBe("[]");
+    db.close();
+  });
+
   it("creates the project_vectors and project_mappings tables", () => {
     const p = path.join(tmpDir, "search.db");
     const db = openSearchDb(p);
