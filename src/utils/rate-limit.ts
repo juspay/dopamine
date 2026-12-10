@@ -15,6 +15,11 @@ export const MAX_RETRY_DELAY_MS = 90_000;
  */
 const AI_REFUSAL = /Vertex AI Permission Denied|prohibited by organization'?s policy/i;
 
+/** True when an error message is the provider refusing the call on organisation policy. */
+export function isAiRefusal(msg: string): boolean {
+  return AI_REFUSAL.test(msg);
+}
+
 /** Thrown once AI calls have been refused for longer than the outage wait: the step stops, and
  * items it did not reach are left for the next run instead of being saved as failed. */
 export class AiUnavailableError extends Error {
