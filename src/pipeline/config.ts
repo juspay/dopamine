@@ -124,6 +124,27 @@ export const CONFIG = {
     PROJECT_MAPPINGS: path.resolve("videos", "project_mappings.json"),
     PROJECT_BRIEFS: path.resolve("videos", "project_briefs.json"),
     TRIAGE: path.resolve("videos", "triage.json"),
+    /** Proposal id -> Proposal. Written only by the proposal job. */
+    PROPOSALS: path.resolve("videos", "proposals.json"),
+    /** Per learning+project answer ledger (key -> LedgerEntry). Written only by the proposal job. */
+    PROPOSAL_LEDGER: path.resolve("videos", "proposal_ledger.json"),
+    /** Owner decisions (Decision[]). Written only through appendDecision. */
+    PROPOSAL_DECISIONS: path.resolve("videos", "proposal_decisions.json"),
+    /** What changed in the repo registry since the last run. */
+    REGISTRY_DIFF: path.resolve("videos", "registry_diff.json"),
+    /** Audit log of proposal-agent actions. Env var names only, never values. */
+    PROPOSAL_AUDIT: path.resolve("videos", "proposal_audit.jsonl"),
+    /** The owner-facing notice the proposal job last produced. */
+    PROPOSAL_NOTICE: path.resolve("videos", "proposal_notice.json"),
+  },
+
+  PROPOSALS: {
+    POLICY_FILE: path.resolve("proposals.policy.json"),
+    CLONE_DIR: path.resolve(".proposals", "clones"),
+    KILL_SWITCH: path.resolve(".locks", "proposals.stop"),
+    WEEKLY_MIN: 7,
+    WEEKLY_MAX: 15,
+    MIN_SCORE: 0.5,
   },
 
   OUTPUT: {

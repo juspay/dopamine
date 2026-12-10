@@ -1,0 +1,28 @@
+{
+  "repos": {
+    "Dopamine": {
+      "level": "propose",
+      "remote": "github",
+      "source": { "path": "/absolute/path/to/dopamine" },
+      "defaultBranch": "main"
+    },
+    "Tara": {
+      "level": "propose",
+      "remote": "github",
+      "source": { "cloneUrl": "https://github.com/<owner>/<tara-repo>.git" },
+      "defaultBranch": "main"
+    },
+    "Sara": {
+      "level": "propose",
+      "remote": "github",
+      "source": { "path": "/absolute/path/to/sara" },
+      "defaultBranch": "main"
+    }
+  },
+  "implementer": "claude-code",
+  "dailyTokenBudget": 2000000,
+  "authorPatterns": [],
+  "githubLogins": [],
+  "ignoreRepos": [],
+  "protectedBranches": ["main", "master", "release"]
+}

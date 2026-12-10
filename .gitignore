@@ -61,3 +61,10 @@ videos/smoke-test-*.json
 
 # Per-owner account list (no secrets, but personal).
 accounts.json
+
+# Proposal agent: per-owner policy and working clones.
+proposals.policy.json
+.proposals/
+
+# Backups written by registry:apply.
+projects.json.bak-*
