@@ -487,9 +487,11 @@ describe("release never deletes a replacement lock (F1)", () => {
   it("the runner's release of an adopted, dead-owner lock cannot remove a fresh lock a new caller created", async () => {
     const l = path.join(dir, "l");
     fs.mkdirSync(l);
-    const b = path.join(dir, "b");
     const flag = path.join(dir, "flag");
     const bpid = path.join(dir, "bpid");
+    const done = path.join(dir, "release-done");
+    const timeout = path.join(dir, "timeout");
+    const blocked = path.join(dir, "blocked");
     const script = [
       `. "${LOCK_SH}"`,
       // The lock was adopted by a child that is now gone: the child's pid is dead, runner_pid is this shell.
@@ -500,23 +502,37 @@ describe("release never deletes a replacement lock (F1)", () => {
       '  _real__dopamine_pid_alive "$@"; local rc=$?',
       `  if [ ! -e "${flag}" ]; then`,
       `    touch "${flag}"`,
-      // A second caller reclaims the dead lock and creates its own while the runner is between check and rm.
-      `    bash -c '. "${LOCK_SH}"; if acquire_lock "${l}"; then printf "%s" $$ > "${bpid}"; sleep 3; fi' &`,
-      "    sleep 0.7",
+      // A second caller reclaims the dead lock while the runner is between check and rm. It touches `blocked` when it
+      // is waiting on the reclaim guard (the runner holds it here) and writes bpid once it holds a fresh lock, then
+      // keeps that lock until release-done exists. The seam waits for `blocked` or bpid, so the second caller is
+      // provably in the race. No sleep stands in for a step: every wait polls a file under a hard bound, and a
+      // missed bound touches the timeout marker so the test fails loudly.
+      `    bash -c '. "${LOCK_SH}"; eval "_real_$(declare -f _dopamine_clear_old_guard)"; ` +
+        `_dopamine_clear_old_guard() { touch "${blocked}"; _real__dopamine_clear_old_guard "$@"; }; ` +
+        `if acquire_lock "${l}"; then printf "%s" $$ > "${bpid}"; n=0; ` +
+        `while [ ! -e "${done}" ] && [ "$n" -lt 1200 ]; do sleep 0.05; n=$((n+1)); done; fi' &`,
+      "    n=0",
+      `    while [ ! -e "${blocked}" ] && [ ! -s "${bpid}" ] && [ "$n" -lt 1200 ]; do sleep 0.05; n=$((n+1)); done`,
+      `    [ -e "${blocked}" ] || [ -s "${bpid}" ] || touch "${timeout}"`,
       "  fi",
       "  return $rc",
       "}",
       "_release_locks",
-      "sleep 1",
+      // The second caller now owns a fresh lock (the release must have left it alone). Wait for it, bounded.
+      "n=0",
+      `while [ ! -s "${bpid}" ] && [ "$n" -lt 1200 ]; do sleep 0.05; n=$((n+1)); done`,
+      `[ -s "${bpid}" ] || touch "${timeout}"`,
+      // Read the lock before letting the second caller finish (its exit would remove the lock).
       `cp "${l}/pid" "${dir}/seen" 2>/dev/null || true`,
+      `touch "${done}"`,
       "wait",
     ].join("\n");
     await execa("bash", ["-c", script], { reject: false });
+    expect(fs.existsSync(timeout), "the second caller never created its lock within the bound").toBe(false);
     expect(fs.existsSync(path.join(dir, "seen")), "the second caller's lock must still exist after the release").toBe(
       true,
     );
     expect(fs.readFileSync(path.join(dir, "seen"), "utf8")).toBe(fs.readFileSync(bpid, "utf8"));
-    void b;
   }, 60_000);
 
   it("release leaves a lock that is not this shell's (no pid yet, or another owner)", async () => {
