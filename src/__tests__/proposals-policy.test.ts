@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CONFIG } from "../pipeline/config.js";
-import { audit, killSwitchOn, levelFor, loadPolicy, type AuditEvent } from "../proposals/policy.js";
+import { type AuditEvent, audit, killSwitchOn, levelFor, loadPolicy } from "../proposals/policy.js";
 
 const REPO = { remote: "github", source: { path: "/tmp/x" }, defaultBranch: "main" };
 
@@ -195,5 +195,12 @@ describe("ignoreRepos", () => {
     expect(example.ignoreRepos).toEqual([]);
     expect(example.repos.Sara.remote).toBe("github");
     expect(example.repos.Sara.source.path).toBeTruthy();
+  });
+});
+
+describe("dailyTokenBudget minimum", () => {
+  it("rejects a budget under 50,000 with a clear message and accepts 50,000", () => {
+    expect(() => loadPolicy(() => JSON.stringify({ dailyTokenBudget: 10_000 }))).toThrow(/dailyTokenBudget.*50000/);
+    expect(loadPolicy(() => JSON.stringify({ dailyTokenBudget: 50_000 })).dailyTokenBudget).toBe(50_000);
   });
 });

@@ -200,8 +200,8 @@ export async function buildRepoProfile(repo: ActiveRepo, deps: ProfileDeps): Pro
   };
 }
 
-function fence(text: string): string {
-  return text.replace(/<(?=\/?data)/gi, "&lt;");
+export function fence(text: string): string {
+  return text.replace(/</g, "&lt;");
 }
 
 export function buildEntryPrompt(profile: RepoProfile): string {

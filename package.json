@@ -50,6 +50,7 @@
     "registry:refresh": "node dist/proposals/cli-registry.js refresh",
     "registry:review": "node dist/proposals/cli-registry.js review",
     "registry:apply": "node dist/proposals/cli-registry.js apply",
+    "proposals:drain": "node dist/proposals/cli-drain.js",
     "dashboard": "node dist/agents/dashboard.js",
     "merge-kb": "node dist/scripts/merge-knowledge-bases.js",
     "sources:preview": "node dist/scripts/sources-preview.js",

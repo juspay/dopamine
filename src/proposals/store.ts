@@ -96,7 +96,11 @@ export function appendDecision(d: Decision, paths: StorePaths = DEFAULT_PATHS): 
   return run;
 }
 
-/** The latest decision for the proposal wins; a defer older than 30 days reads as drafted again. */
+/**
+ * The latest decision for the proposal wins (later `at`; a tie goes to the later array entry, the same rule as
+ * feedback's latestDecisions). DecisionSchema rejects an unparseable `at`, so invalid dates cannot reach here.
+ * A defer older than 30 days reads as drafted again.
+ */
 export function currentState(p: Proposal, decisions: Decision[], now: Date): ProposalState {
   let latest: Decision | undefined;
   for (const d of decisions) {

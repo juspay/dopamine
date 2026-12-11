@@ -23,6 +23,15 @@ if ! acquire_lock "$DIR/.locks/xharvest"; then
   exit 0
 fi
 
+# lock.sh ends the script on INT/TERM (exit 130/143) and its EXIT trap frees the lock. A run ended by a signal
+# is still a failed run: alert the way a non-zero rc does.
+_alert_on_signal() {
+  bash "$DIR/scripts/notify-failure.sh" "X harvest failed (rc=$1). See logs/x-harvest.log" || true
+  exit "$1"
+}
+trap '_alert_on_signal 130' INT
+trap '_alert_on_signal 143' TERM
+
 NODE_BIN=""
 for candidate in \
   "$HOME/.nvm/versions/node/$([ -f "$HOME/.nvm/alias/default" ] && cat "$HOME/.nvm/alias/default" 2>/dev/null)/bin/node" \

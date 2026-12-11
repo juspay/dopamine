@@ -9,11 +9,11 @@ import {
   loadLedger,
   loadProposals,
   proposalKey,
+  type StorePaths,
   saveLedger,
   saveProposals,
-  type StorePaths,
 } from "../proposals/store.js";
-import { ProposalSchema, type Decision, type LedgerEntry, type Proposal } from "../proposals/types.js";
+import { type Decision, type LedgerEntry, type Proposal, ProposalSchema } from "../proposals/types.js";
 
 let dir: string;
 let paths: StorePaths;
@@ -43,6 +43,7 @@ const proposal = (over: Partial<Proposal> = {}): Proposal => ({
     reason: "r",
     citations: [{ file: "src/a.ts", line: 1, quote: "x" }],
     files: ["src/a.ts"],
+    newFiles: [],
     effort: "S",
     risk: "low",
     firstPr: "do it",

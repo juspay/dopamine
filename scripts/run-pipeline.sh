@@ -55,6 +55,15 @@ if ! acquire_lock "$DIR/.locks/pipeline"; then
   exit 0
 fi
 
+# lock.sh ends the script on INT/TERM (exit 130/143) and its EXIT trap frees the lock. A run ended by a signal
+# is still a failed run: alert the way a non-zero rc does.
+_alert_on_signal() {
+  bash "$DIR/scripts/notify-failure.sh" "Pipeline run failed (rc=$1)" || true
+  exit "$1"
+}
+trap '_alert_on_signal 130' INT
+trap '_alert_on_signal 143' TERM
+
 rc=0
 "$NODE_BIN" dist/pipeline/runner.js || rc=$?
 if [ "$rc" -ne 0 ]; then

@@ -23,6 +23,15 @@ if ! acquire_lock "$DIR/.locks/piggyback"; then
   exit 0
 fi
 
+# lock.sh ends the script on INT/TERM (exit 130/143) and its EXIT trap frees the lock. A run ended by a signal
+# is still a failed run: alert the way a non-zero rc does.
+_alert_on_signal() {
+  bash "$DIR/scripts/notify-failure.sh" "Piggyback harvest failed (rc=$1)" || true
+  exit "$1"
+}
+trap '_alert_on_signal 130' INT
+trap '_alert_on_signal 143' TERM
+
 # Scroll depth by slot. One deep pass a day walks the whole saved feed; the
 # other slots only need the top of it, since they are chasing saves made in the
 # last few hours. Scrolling every slot deeply would multiply our Instagram
