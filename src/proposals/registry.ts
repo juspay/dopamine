@@ -152,6 +152,15 @@ function titleCase(s: string): string {
     .join(" ");
 }
 
+/** Name for a repo whose basename has no ASCII letter or digit: its basename, else a short hash of the full name. */
+function fallbackName(r: ActiveRepo): string {
+  const words = lastSegment(r.name)
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  if (words) return words;
+  return `Repo ${crypto.createHash("sha1").update(r.name).digest("hex").slice(0, 6)}`;
+}
+
 /** The owner segment of a repo: from `org/name`, else the remote, else the clone's parent folder. */
 function orgOf(r: ActiveRepo): string {
   for (const s of [r.name, r.remote]) {
@@ -170,7 +179,7 @@ function orgOf(r: ActiveRepo): string {
  * current project or another add. A name still taken after that gets a number.
  */
 export function displayNames(adds: ActiveRepo[], current: Project[]): string[] {
-  const base = adds.map((r) => titleCase(lastSegment(r.name)) || r.name);
+  const base = adds.map((r) => titleCase(lastSegment(r.name)) || fallbackName(r));
   const count = new Map<string, number>();
   for (const b of base) count.set(b.toLowerCase(), (count.get(b.toLowerCase()) ?? 0) + 1);
   const taken = new Set(current.map((p) => p.name.toLowerCase()));
@@ -471,6 +480,17 @@ export async function refreshRegistry(deps: RefreshDeps): Promise<RegistryDiff> 
       source: "retire",
       healthy: false,
       error: "a 120-day scan was unhealthy or incomplete; no project was proposed for retirement",
+    });
+  }
+  // The 120-day scan decides retirement, so its warnings and truncation must be visible too.
+  const warnings120 = merged120.health.flatMap((h) => (h.warnings ?? []).map((w) => `${h.source}: ${w}`));
+  const errors120 = merged120.health.filter((h) => !h.healthy).map((h) => `${h.source}: ${h.error ?? "unhealthy"}`);
+  if (warnings120.length > 0 || errors120.length > 0) {
+    genHealth.push({
+      source: "scan-120d",
+      healthy: errors120.length === 0,
+      ...(errors120.length > 0 ? { error: errors120.join("; ") } : {}),
+      warnings: warnings120,
     });
   }
   // Warnings are capped at 25 per source with a visible remainder line, and every message is scrubbed before it is written.

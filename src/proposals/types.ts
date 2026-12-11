@@ -22,6 +22,7 @@ export const GroundingResultSchema = z
     reason: z.string(),
     citations: z.array(CitationSchema),
     files: z.array(z.string()),
+    newFiles: z.array(z.string()).default([]),
     effort: z.enum(["S", "M", "L"]),
     risk: z.enum(["low", "medium", "high"]),
     firstPr: z.string(),

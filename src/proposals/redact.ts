@@ -10,12 +10,21 @@ const SECRET_NAME_SUFFIX = /(_TOKEN|_SECRET|_PASSWORD|_API_KEY)$/i;
 
 const REPLACEMENTS: [RegExp, string][] = [
   // URL credentials: keep the scheme, drop user:password.
-  [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1[redacted]@"],
+  // The scheme is bounded: an open-ended run made a long "a.a.a." text quadratic.
+  [/\b([a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1[redacted]@"],
   [/\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[redacted]"],
-  [/\bbearer\s+[A-Za-z0-9._~+/=-]+/gi, "[redacted]"],
-  // Basic credentials are base64, so mixed case or a digit; plain prose ("basic information") is not.
-  // No /i here: the case test is the point. "Basic", "basic" and "BASIC" are all accepted.
-  [/\b(?:[Bb]asic|BASIC)\s+(?=[A-Za-z0-9+/]*(?:[0-9+/]|[A-Z][a-z]|[a-z][A-Z]))[A-Za-z0-9+/]{8,}={0,2}/g, "[redacted]"],
+  // A Bearer token is at least 16 token characters, or at least 8 with a digit or an inner separator;
+  // plain prose ("bearer token missing") is neither.
+  [
+    /\bbearer\s+(?:[A-Za-z0-9._~+/=-]{16,}|(?=[A-Za-z0-9._~+/=-]{8,})[A-Za-z0-9]*(?:[0-9]|[._~+/=-][A-Za-z0-9])[A-Za-z0-9._~+/=-]*)/gi,
+    "[redacted]",
+  ],
+  // Basic credentials are base64: at least 8 characters with a digit, "+", "/" or "=", or a lower-to-upper
+  // case step; a plain word ("Basic Authentication") has none. No /i: the case step is the point.
+  [
+    /\b(?:[Bb]asic|BASIC)\s+(?=[A-Za-z0-9+/]*(?:[0-9+/]|[a-z][A-Z])|[A-Za-z0-9+/]{8,}=)[A-Za-z0-9+/]{8,}={0,2}/g,
+    "[redacted]",
+  ],
   [/\bsk-[A-Za-z0-9_-]{16,}/g, "[redacted]"],
   [/xox[abpr]-[A-Za-z0-9-]+/g, "[redacted]"],
   [/ghp_[A-Za-z0-9]+/g, "[redacted]"],

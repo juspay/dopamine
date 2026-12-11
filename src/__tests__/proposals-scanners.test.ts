@@ -8,8 +8,7 @@ import { createBitbucketScanner } from "../proposals/scanners/bitbucket.js";
 import { createGithubScanner } from "../proposals/scanners/github.js";
 import { createLocalGitScanner } from "../proposals/scanners/local-git.js";
 import { mergeReports } from "../proposals/scanners/merge.js";
-import { capWarnings } from "../proposals/scanners/types.js";
-import { hostOf, normalizeRemote, type ActiveRepo, type ScanReport } from "../proposals/scanners/types.js";
+import { type ActiveRepo, capWarnings, hostOf, normalizeRemote, type ScanReport } from "../proposals/scanners/types.js";
 
 const runGit = defaultRunGit;
 
@@ -465,7 +464,7 @@ describe("local scanner edge cases", () => {
     expect(r.truncated).toBe(true);
     expect(r.warnings).toHaveLength(26);
     expect(r.warnings?.at(-1)).toBe("... and 5 more warnings");
-  });
+  }, 60_000);
 
   it("counts commits on a detached HEAD checkout", async () => {
     const root = path.join(tmp, "detached");

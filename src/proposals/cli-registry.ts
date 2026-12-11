@@ -1,8 +1,6 @@
 import "dotenv/config";
 import fs from "node:fs";
-import fsp from "node:fs/promises";
 import os from "node:os";
-import path from "node:path";
 import { NeuroLink } from "@juspay/neurolink";
 import { CONFIG } from "../pipeline/config.js";
 import { writeJsonAtomic } from "../pipeline/state.js";
@@ -15,12 +13,14 @@ import {
   bitbucketScannerFromEnv,
   githubScannerFor,
   readDiff,
+  repoFileReader,
   requireAuthorPatterns,
   reviewText,
   runCommand,
+  safeShutdown,
   scanRoots,
 } from "./cli-registry-lib.js";
-import { defaultRunGit } from "./git.js";
+import { scannerRunGit } from "./git.js";
 import { audit, killSwitchOn, loadPolicy } from "./policy.js";
 import { buildRepoProfile } from "./profile.js";
 import { refreshRegistry } from "./registry.js";
@@ -39,7 +39,7 @@ async function refresh(projectsFile: string, diffFile: string): Promise<void> {
   try {
     const diff = await refreshRegistry({
       scanners: [
-        createLocalGitScanner({ roots, authorPatterns, runGit: defaultRunGit }),
+        createLocalGitScanner({ roots, authorPatterns, runGit: scannerRunGit, killSwitch: () => killSwitchOn() }),
         githubScannerFor(policy.githubLogins, (args) => runCommand("gh", args)),
         bitbucketScannerFromEnv(process.env),
       ],
@@ -50,15 +50,8 @@ async function refresh(projectsFile: string, diffFile: string): Promise<void> {
       loadProjects: () => current,
       buildProfile: (r) =>
         buildRepoProfile(r, {
-          runGit: defaultRunGit,
-          readFile: async (name) => {
-            if (!r.localPath) return null;
-            try {
-              return await fsp.readFile(path.join(r.localPath, name), "utf8");
-            } catch {
-              return null;
-            }
-          },
+          runGit: scannerRunGit,
+          readFile: repoFileReader(r.localPath),
         }),
       generate: async (prompt) => {
         const response = await neurolink.generate({
@@ -82,7 +75,7 @@ async function refresh(projectsFile: string, diffFile: string): Promise<void> {
     }).catch(() => undefined);
     throw e;
   } finally {
-    await neurolink.shutdown();
+    await safeShutdown(() => neurolink.shutdown());
   }
 }
 
@@ -107,6 +100,7 @@ async function main(): Promise<void> {
       audit: (e) => audit(e),
     });
     console.log(`Applied. Backup: ${res.backup}. ${res.projects.length} projects now.`);
+    if (res.auditWarning) console.warn(res.auditWarning);
   } else if (cmd === "refresh") {
     await refresh(projectsFile, diffFile);
   } else {

@@ -7,7 +7,9 @@ import { writeJsonAtomic } from "../pipeline/state.js";
 import { type Project, ProjectsSchema } from "../schemas/projects.js";
 import { openMcp } from "./mcp-client.js";
 import type { AuditEvent } from "./policy.js";
+import { redactSecrets } from "./redact.js";
 import { applyRegistryDiff, type RegistryDiff, RegistryDiffSchema } from "./registry.js";
+import { createReadOnlyTools } from "./sandbox.js";
 import { createBitbucketScanner } from "./scanners/bitbucket.js";
 import { createGithubScanner } from "./scanners/github.js";
 import type { RepoScanner, ScanReport } from "./scanners/types.js";
@@ -16,6 +18,24 @@ import { firstIssue } from "./zod-issue.js";
 const MAX_DIFF_AGE_MS = 7 * 86_400_000;
 const BITBUCKET_TIMEOUT_MS = 30_000;
 const POLICY_NAME = path.basename(CONFIG.PROPOSALS.POLICY_FILE);
+
+/** POSIX shell word for a value: bare when it is only safe characters, else single-quoted with `'` written as `'\''`. */
+export function shellQuote(value: string): string {
+  if (/^[A-Za-z0-9:,._-]+$/.test(value)) return value;
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/** The accept list for the hint. Entries with a comma would split into two, so they are left out and counted. */
+function acceptHint(d: RegistryDiff): { arg: string; skipped: number } {
+  const all = [
+    ...d.add.map((p) => `add:${p.name}`),
+    ...d.retire.map((r) => `retire:${r.name}`),
+    ...d.reword.map((r) => `reword:${r.name}`),
+  ];
+  const entries = all.filter((e) => !e.includes(","));
+  const arg = entries.length === 0 ? "add:Name,retire:Name,reword:Name" : shellQuote(entries.join(","));
+  return { arg, skipped: all.length - entries.length };
+}
 
 export function reviewText(d: RegistryDiff): string {
   const lines = [`Registry diff ${d.id}, created ${d.createdAt}`, ""];
@@ -35,8 +55,30 @@ export function reviewText(d: RegistryDiff): string {
     lines.push(`  ${h.source}: ${state}${n > 0 ? `, ${n} warning${n === 1 ? "" : "s"}` : ""}`);
     for (const w of h.warnings ?? []) lines.push(`    - ${w}`);
   }
-  lines.push("", `To apply: npm run registry:apply -- ${d.id} --accept add:Name,retire:Name,reword:Name`);
+  const hint = acceptHint(d);
+  lines.push("", `To apply: npm run registry:apply -- ${d.id} --accept ${hint.arg}`);
+  if (hint.skipped > 0) {
+    lines.push(`${hint.skipped} entries with a comma in the name are not shown; apply them with a separate command`);
+  }
   return lines.join("\n");
+}
+
+/** Runs a shutdown and drops its failure, so it can never mask the original error or result. */
+export async function safeShutdown(fn: () => Promise<unknown> | unknown, limitMs = 30_000): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // A shutdown that hangs must not hold the lock until the watchdog: give up after the limit.
+    await Promise.race([
+      Promise.resolve().then(fn),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, limitMs);
+      }),
+    ]);
+  } catch {
+    // Best effort by design.
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export interface ApplyOptions {
@@ -76,7 +118,9 @@ export async function readDiff(diffFile: string): Promise<RegistryDiff> {
   return parsed.data;
 }
 
-export async function applyCommand(o: ApplyOptions): Promise<{ backup: string; projects: Project[] }> {
+export async function applyCommand(
+  o: ApplyOptions,
+): Promise<{ backup: string; projects: Project[]; auditWarning?: string }> {
   if (!o.accept || o.accept.length === 0) throw new Error("--accept is required, e.g. --accept add:Name,retire:Name");
   const diff = await readDiff(o.diffFile);
   if (diff.id !== o.id) throw new Error(`unknown diff id "${o.id}": the diff on file is ${diff.id}`);
@@ -96,11 +140,17 @@ export async function applyCommand(o: ApplyOptions): Promise<{ backup: string; p
     mode: 0o600,
   });
   await writeJsonAtomic(o.projectsFile, next);
-  await o.audit({
-    at: o.now().toISOString(),
-    kind: "registry-apply",
-    detail: `diff ${diff.id}; accepted ${o.accept.join(",")}; backup ${backup}`,
-  });
+  // The file has changed by now, so a failed audit is a warning, never a failed apply.
+  try {
+    await o.audit({
+      at: o.now().toISOString(),
+      kind: "registry-apply",
+      detail: `diff ${diff.id}; accepted ${o.accept.join(",")}; backup ${backup}`,
+    });
+  } catch (e) {
+    const first = redactSecrets((e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "").slice(0, 200);
+    return { backup, projects: next, auditWarning: `warning: the audit entry could not be written (${first})` };
+  }
   return { backup, projects: next };
 }
 
@@ -229,5 +279,22 @@ export function githubScannerFor(configured: string[], gh: (args: string[]) => P
       if (logins.length === 0) return { source: "github", healthy: false, error: noLogin, repos: [] };
       return createGithubScanner({ gh, logins }).scan(now, windowDays);
     },
+  };
+}
+
+/**
+ * The registry profile's file reader for a repo's working tree: confined to the tree (a symlink out of it is
+ * refused), regular files only (a FIFO or device is never opened for a blocking read), and size-capped.
+ * Any failure reads as "no such file".
+ */
+export function repoFileReader(localPath: string | undefined): (name: string) => Promise<string | null> {
+  if (!localPath) return async () => null;
+  const tools = createReadOnlyTools(localPath);
+  return async (name) => {
+    try {
+      return await tools.readFile(name);
+    } catch {
+      return null;
+    }
   };
 }

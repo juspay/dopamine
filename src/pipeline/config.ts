@@ -26,6 +26,21 @@ const DEFAULT_DECIDE_FLOOR = 0.8;
  */
 const DEFAULT_JUDGE_MODEL = "gemini-3.1-flash-lite";
 
+/** `PROPOSALS_CLONE_DIR` must be absolute; a relative value is ignored (it would land inside the working tree). */
+export function resolveCloneDir(envValue: string | undefined, warn: (m: string) => void = console.warn): string {
+  const fallback = path.join(os.homedir(), ".cache", "dopamine", "proposals", "clones");
+  if (!envValue) return fallback;
+  const resolved = path.resolve(envValue);
+  const depth = resolved.split(path.sep).filter(Boolean).length;
+  if (!path.isAbsolute(envValue) || depth < 3 || resolved === path.resolve(os.homedir())) {
+    warn(
+      "PROPOSALS_CLONE_DIR must be an absolute path at least 3 levels deep and not the home directory; ignoring it and using the default clone directory",
+    );
+    return fallback;
+  }
+  return resolved;
+}
+
 export const CONFIG = {
   // Set INSTAGRAM_USERNAME in .env for real runs; "user" is only a placeholder default.
   INSTAGRAM_USERNAME: process.env.INSTAGRAM_USERNAME ?? "user",
@@ -136,15 +151,24 @@ export const CONFIG = {
     PROPOSAL_AUDIT: path.resolve("videos", "proposal_audit.jsonl"),
     /** The owner-facing notice the proposal job last produced. */
     PROPOSAL_NOTICE: path.resolve("videos", "proposal_notice.json"),
+    /** UTC day -> tokens the drain spent that day. Written only by the drain. */
+    PROPOSAL_USAGE: path.resolve("videos", "proposal_usage.json"),
+    /** Proposals kept out of the weekly list (below the minimum score). Same shape as proposals.json. Written only by the drain. */
+    PROPOSAL_ARCHIVE: path.resolve("videos", "proposal_archive.json"),
   },
 
   PROPOSALS: {
     POLICY_FILE: path.resolve("proposals.policy.json"),
-    CLONE_DIR: path.resolve(".proposals", "clones"),
+    // Outside the working tree on purpose: a clone inside the repo lets git discovery fall back to the repo itself.
+    CLONE_DIR: resolveCloneDir(process.env.PROPOSALS_CLONE_DIR),
     KILL_SWITCH: path.resolve(".locks", "proposals.stop"),
     WEEKLY_MIN: 7,
     WEEKLY_MAX: 15,
     MIN_SCORE: 0.5,
+    /** The Slack notice is sent only when PROPOSALS_SLACK_ENABLED=1 and a channel is set; otherwise only the preview file is written. */
+    SLACK_ENABLED: process.env.PROPOSALS_SLACK_ENABLED === "1",
+    SLACK_CHANNEL_ID: process.env.PROPOSALS_SLACK_CHANNEL_ID ?? "",
+    SLACK_PREVIEW_PATH: path.resolve("videos", "proposal_slack_preview.txt"),
   },
 
   OUTPUT: {

@@ -1,31 +1,33 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Project } from "../schemas/projects.js";
-import type { ActiveRepo, RepoScanner, ScanReport } from "../proposals/scanners/types.js";
-import type { RepoProfile } from "../proposals/profile.js";
-import {
-  applyRegistryDiff,
-  diffRegistry,
-  isNoiseRepo,
-  matchesProject,
-  refreshRegistry,
-  RegistryDiffSchema,
-  type RegistryDiff,
-} from "../proposals/registry.js";
 import {
   applyCommand,
   assertKillSwitchOff,
   bitbucketScannerFromEnv,
   createBitbucketRest,
   githubScannerFor,
+  repoFileReader,
   requireAuthorPatterns,
   resolveBitbucketUrl,
   reviewText,
   scanRoots,
 } from "../proposals/cli-registry-lib.js";
 import type { AuditEvent } from "../proposals/policy.js";
+import type { RepoProfile } from "../proposals/profile.js";
+import {
+  applyRegistryDiff,
+  diffRegistry,
+  isNoiseRepo,
+  matchesProject,
+  type RegistryDiff,
+  RegistryDiffSchema,
+  refreshRegistry,
+} from "../proposals/registry.js";
+import type { ActiveRepo, RepoScanner, ScanReport } from "../proposals/scanners/types.js";
+import type { Project } from "../schemas/projects.js";
 
 const NOW = new Date("2026-12-10T00:00:00Z");
 
@@ -1069,5 +1071,53 @@ describe("refreshRegistry noise, ignore, progress and timeout", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("registry refresh reads repo files confined (F-A3)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "reg-read-")));
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it("reads an ordinary file", async () => {
+    fs.writeFileSync(path.join(dir, "README.md"), "# Hello\n");
+    expect(await repoFileReader(dir)("README.md")).toBe("# Hello\n");
+  });
+
+  it("does not follow a symlink that leaves the repo", async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "reg-out-"));
+    try {
+      fs.writeFileSync(path.join(outside, "hosts"), "OUTSIDE-SECRET\n");
+      fs.symlinkSync(path.join(outside, "hosts"), path.join(dir, "CLAUDE.md"));
+      fs.symlinkSync("/etc/hosts", path.join(dir, "README.md"));
+      expect(await repoFileReader(dir)("CLAUDE.md")).toBeNull();
+      expect(await repoFileReader(dir)("README.md")).toBeNull();
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("does not hang on a FIFO", async () => {
+    execFileSync("mkfifo", [path.join(dir, "CLAUDE.md")]);
+    const t0 = Date.now();
+    const out = await Promise.race([
+      repoFileReader(dir)("CLAUDE.md"),
+      new Promise((r) => setTimeout(() => r("HUNG"), 3000)),
+    ]);
+    expect(out).toBeNull();
+    expect(Date.now() - t0).toBeLessThan(3000);
+  });
+
+  it("caps a huge file", async () => {
+    fs.writeFileSync(path.join(dir, "README.md"), "x".repeat(5 * 1024 * 1024));
+    const out = (await repoFileReader(dir)("README.md")) ?? "";
+    expect(out.length).toBeGreaterThan(0);
+    expect(out.length).toBeLessThan(300 * 1024);
+  });
+
+  it("returns null with no local path", async () => {
+    expect(await repoFileReader(undefined)("README.md")).toBeNull();
   });
 });

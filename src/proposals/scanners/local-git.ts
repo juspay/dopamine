@@ -1,15 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  type ActiveRepo,
+  capWarnings,
   DEFAULT_WINDOW_DAYS,
   errorText,
   hostOf,
   laterOf,
-  windowStart,
-  capWarnings,
-  type ActiveRepo,
   type RepoScanner,
   type ScanReport,
+  windowStart,
 } from "./types.js";
 
 const MAX_DEPTH = 4;
@@ -20,7 +20,15 @@ export interface LocalGitOptions {
   /** Literal substrings matched against the commit author ("Name <email>"), never regexes. */
   authorPatterns: string[];
   runGit: (cwd: string, args: string[]) => Promise<string>;
+  /** Overall budget for one scan; each git call has its own timeout, and the scan is sequential. Default 30 minutes. */
+  deadlineMs?: number;
+  /** Injected for tests. */
+  clock?: () => number;
+  /** Checked between repos; true stops the scan with a truncated report. */
+  killSwitch?: () => boolean;
 }
+
+const DEFAULT_DEADLINE_MS = 30 * 60_000;
 
 interface Discovery {
   dirs: string[];
@@ -71,6 +79,22 @@ export function createLocalGitScanner(o: LocalGitOptions): RepoScanner {
         };
       }
       const warnings: string[] = [];
+      const clock = o.clock ?? Date.now;
+      const startedAt = clock();
+      const deadline = o.deadlineMs ?? DEFAULT_DEADLINE_MS;
+      let halted = false;
+      let processed = 0;
+      // The halt warning goes first so capWarnings can never hide it.
+      const halt = (reason: string) => {
+        if (halted) return;
+        halted = true;
+        warnings.unshift(reason);
+      };
+      const haltReason = (): string | null => {
+        if (o.killSwitch?.()) return `scan stopped by the kill switch after ${processed} repos`;
+        if (clock() - startedAt > deadline) return `scan deadline reached after ${processed} repos`;
+        return null;
+      };
       const since = windowStart(now, windowDays).toISOString();
       const repos: ActiveRepo[] = [];
       let attempted = 0;
@@ -99,6 +123,11 @@ export function createLocalGitScanner(o: LocalGitOptions): RepoScanner {
         const groups = new Map<string, string[]>();
         let failures = 0;
         for (const dir of found.dirs) {
+          const reason = haltReason();
+          if (reason) {
+            halt(reason);
+            break;
+          }
           try {
             const common = (await o.runGit(dir, ["rev-parse", "--git-common-dir"])).trim();
             const key = fs.realpathSync(path.resolve(dir, common));
@@ -109,6 +138,13 @@ export function createLocalGitScanner(o: LocalGitOptions): RepoScanner {
           }
         }
         for (const members of groups.values()) {
+          if (halted) break;
+          const reason = haltReason();
+          if (reason) {
+            halt(reason);
+            break;
+          }
+          processed++;
           const canonical = members.find(hasGitDir) ?? members[0]!;
           try {
             const args = ["log", "--all", `--since=${since}`, "--format=%H%x09%cI", "--fixed-strings"];
@@ -145,6 +181,7 @@ export function createLocalGitScanner(o: LocalGitOptions): RepoScanner {
           }
         }
         if (found.dirs.length === 0 || failures < found.dirs.length) scanned++;
+        if (halted) break;
       }
       if (attempted > 0 && scanned === 0) {
         return {

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Template launchd job for the nightly proposal drain. Copy to
+  ~/Library/LaunchAgents/com.dopamine.proposals.plist and replace the REPLACE_WITH_* placeholders
+  before bootstrapping. Runs at 02:00 for at most 4 hours (--hours 4 in scripts/run-proposals.sh),
+  so it ends before the 06:30 pipeline slot; it skips the night when the pipeline holds its lock.
+  Deploy scripts must take .locks/proposals as a third lock.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>com.dopamine.proposals</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>REPLACE_WITH_PROJECT_DIR/scripts/run-proposals.sh</string>
+    </array>
+    <key>WorkingDirectory</key><string>REPLACE_WITH_PROJECT_DIR</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key><string>REPLACE_WITH_HOME/.nvm/versions/node/v26.14.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+        <key>HOME</key><string>REPLACE_WITH_HOME</string>
+    </dict>
+    <key>StartCalendarInterval</key>
+    <dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
+    <key>StandardOutPath</key><string>REPLACE_WITH_PROJECT_DIR/logs/launchd-proposals.log</string>
+    <key>StandardErrorPath</key><string>REPLACE_WITH_PROJECT_DIR/logs/launchd-proposals.log</string>
+    <key>RunAtLoad</key><false/>
+</dict>
+</plist>

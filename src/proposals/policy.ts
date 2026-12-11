@@ -4,7 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { CONFIG } from "../pipeline/config.js";
 import { redactSecrets } from "./redact.js";
-import { ProposalLevelSchema, type ProposalLevel } from "./types.js";
+import { type ProposalLevel, ProposalLevelSchema } from "./types.js";
 import { firstIssue } from "./zod-issue.js";
 
 const POLICY_NAME = path.basename(CONFIG.PROPOSALS.POLICY_FILE);
@@ -21,10 +21,14 @@ const RepoPolicySchema = z.object({
 export const PolicySchema = z.object({
   repos: z.record(z.string(), RepoPolicySchema).default({}),
   implementer: z.enum(["claude-code", "codex", "sara"]).default("claude-code"),
-  dailyTokenBudget: z.number().int().positive().default(2_000_000),
+  dailyTokenBudget: z
+    .number()
+    .int()
+    .min(50_000, "dailyTokenBudget must be at least 50000: a single grounding call can use that much")
+    .default(2_000_000),
   authorPatterns: z.array(z.string()).default([]),
   /** GitHub logins whose pull requests count as the owner's; empty means the `gh` login. */
-  githubLogins: z.array(z.string()).default([]),
+  githubLogins: z.array(z.string().regex(/^[A-Za-z0-9-]{1,39}$/)).default([]),
   /** Repos never proposed for the registry: basename, `owner/name` or full name, case-insensitive. */
   ignoreRepos: z.array(z.string()).default([]),
   protectedBranches: z.array(z.string()).default(["main", "master", "release"]),
