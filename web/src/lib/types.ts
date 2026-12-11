@@ -166,3 +166,76 @@ export interface LabelsFile {
   version: 1;
   labels: Record<string, Label>;
 }
+
+// Proposals (mirror of src/proposals/types.ts and src/proposals/progress.ts). Every string in a
+// proposal is model or owner text: render it only through text bindings, never {@html}.
+export type EvidenceTier = 'A' | 'B' | 'C';
+export type GroundingVerdict = 'propose' | 'already-have' | 'not-fit' | 'need-info';
+export type ProposalDecision = 'approve' | 'reject' | 'defer';
+export type ProposalState =
+  | 'drafted'
+  | 'approved'
+  | 'rejected'
+  | 'deferred'
+  | 'implementing'
+  | 'pr-open'
+  | 'merged'
+  | 'closed'
+  | 'failed';
+
+export interface Citation {
+  file: string;
+  line: number;
+  quote: string;
+}
+
+export interface Grounding {
+  verdict: GroundingVerdict;
+  reason: string;
+  citations: Citation[];
+  files: string[];
+  newFiles: string[];
+  effort: 'S' | 'M' | 'L';
+  risk: 'low' | 'medium' | 'high';
+  firstPr: string;
+}
+
+/** One row of GET /api/proposals: the stored proposal plus its current state. */
+export interface ProposalView {
+  id: string;
+  project: string;
+  learningIds: string[];
+  title: string;
+  summary: string;
+  evidenceTier: EvidenceTier;
+  unverifiedClaims: string[];
+  grounding: Grounding;
+  score: number;
+  createdAt: string;
+  repoHead: string;
+  weekKey: string;
+  state: ProposalState;
+}
+
+export interface RepoProgress {
+  project: string;
+  answered: number;
+  total: number;
+  proposed: number;
+  shortfall: number;
+}
+
+/** GET /api/proposals/progress. */
+export interface DrainProgress {
+  updatedAt: string | null;
+  tokensUsedToday: number;
+  dailyBudget: number;
+  repos: RepoProgress[];
+}
+
+/** PUT /api/proposals/:id/decision response. */
+export interface DecisionResult {
+  id: string;
+  decision: ProposalDecision;
+  state: ProposalState;
+}

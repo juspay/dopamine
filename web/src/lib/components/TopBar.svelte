@@ -17,7 +17,8 @@
     { href: '/videos', label: 'Videos' },
     { href: '/tools', label: 'Tools' },
     { href: '/kb', label: 'Knowledge' },
-    { href: '/review', label: 'Review' }
+    { href: '/review', label: 'Review' },
+    { href: '/proposals', label: 'Proposals' }
   ];
 
   function isActive(href: string): boolean {

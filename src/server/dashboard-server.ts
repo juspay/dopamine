@@ -4,6 +4,8 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { LabelPatchSchema, isEmptyLabel, isValidVideoId, removeLabel, upsertLabel } from "../schemas/label.js";
 import { loadLabels, saveLabels } from "./labels-store.js";
+import { createRateLimit } from "./rate-limit.js";
+import { registerProposalRoutes } from "./proposals-routes.js";
 
 const app = express();
 
@@ -62,30 +64,7 @@ function enqueue<T>(fn: () => Promise<T>): Promise<T> {
 // and the write path is read-modify-write, so a runaway client loop would spin
 // the whole queue against the filesystem. Generous enough that fast manual
 // labelling never notices it — a human cannot click 240 times a minute.
-const RATE_WINDOW_MS = 60_000;
-const RATE_MAX = 240;
-const hits = new Map<string, { count: number; resetAt: number }>();
-
-function rateLimit(req: express.Request, res: express.Response, next: express.NextFunction): void {
-  const key = req.ip ?? "unknown";
-  const now = Date.now();
-  const entry = hits.get(key);
-  if (!entry || now >= entry.resetAt) {
-    hits.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
-    // Opportunistic sweep: without it the map grows once per distinct client
-    // for the lifetime of the process.
-    if (hits.size > 1000) for (const [k, v] of hits) if (now >= v.resetAt) hits.delete(k);
-    next();
-    return;
-  }
-  if (entry.count >= RATE_MAX) {
-    res.setHeader("Retry-After", Math.ceil((entry.resetAt - now) / 1000));
-    res.status(429).json({ error: "too many label requests" });
-    return;
-  }
-  entry.count++;
-  next();
-}
+const rateLimit = createRateLimit({ windowMs: 60_000, max: 240 });
 
 app.get("/api/labels", rateLimit, async (_req, res) => {
   try {
@@ -135,6 +114,10 @@ app.delete("/api/labels/:id", rateLimit, async (req, res) => {
     res.status(500).json({ error: String(err instanceof Error ? err.message : err).slice(0, 300) });
   }
 });
+
+// Proposals API — same ordering rule as the labels API: before the SPA fallback. It writes only
+// proposal_decisions.json, through appendDecision.
+registerProposalRoutes(app, { rateLimit });
 
 // ---------------------------------------------------------------------------
 // Serve the SvelteKit app (index.html, _app/, data/) at root
