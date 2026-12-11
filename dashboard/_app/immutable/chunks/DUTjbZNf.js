@@ -21,7 +21,7 @@ var e = function (e, t) {
         throw (delete e[t], n);
       },
     );
-    return (e[t] = i), i;
+    return ((e[t] = i), i);
   },
   a = function (a, o, s) {
     let c = Promise.resolve();
