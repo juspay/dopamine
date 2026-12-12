@@ -95,7 +95,7 @@
     ]
   },
   "dependencies": {
-    "@juspay/neurolink": "^13.20.9",
+    "@juspay/neurolink": "^13.22.3",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/compression": "^1.8.1",
     "chrome-remote-interface": "^0.34.0",
