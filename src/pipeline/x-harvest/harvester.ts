@@ -20,7 +20,7 @@ import {
   suffixedPath,
 } from "../../sources/accounts.js";
 import { type SourceOutcome, loadHealth, recordSourceRun, saveHealth } from "../../sources/health.js";
-import type { XPost } from "../../sources/x/parse.js";
+import { type XPost, extractEmbeddedBookmarks } from "../../sources/x/parse.js";
 import { CONFIG } from "../config.js";
 import { chromeArgs, waitForPort } from "../piggyback/chrome.js";
 import { loadState, writeJsonAtomic } from "../state.js";
@@ -34,14 +34,17 @@ import {
   capture,
   clampScrolls,
   coolingOffUntil,
+  describePage,
   exitCodeFor,
+  isBookmarksRequest,
+  isXApi,
+  isXPage,
   mergeIncoming,
   statusAfter,
+  xRequestName,
 } from "./capture.js";
 
 const CHROME = process.env.IG_PIGGYBACK_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const BOOKMARKS_REQUEST = /\/i\/api\/graphql\/[^/]+\/Bookmarks(?:[?/]|$)/;
-const X_API = /^https:\/\/(?:[a-z0-9-]+\.)?(?:x|twitter)\.com\/i\/api\//;
 const INITIAL_MS = 7000;
 const KNOWN_RUN_STOP = 20;
 const COOLOFF_NOTE = "about a day";
@@ -52,27 +55,46 @@ const pauseMs = () => 2000 + Math.floor(Math.random() * 2500);
 function makeDriver(client: CDP.Client): PageDriver {
   const { Network, Page, Runtime } = client;
   const wanted = new Map<string, number>();
+  const documents = new Set<string>();
+  const requests: string[] = [];
   const ready: Array<{ status: number; body: unknown }> = [];
   const pending = new Set<Promise<void>>();
   let limited = false;
   Network.on("responseReceived", (p) => {
-    if (!X_API.test(p.response.url)) return;
+    // X's newer page sends the first bookmarks inside its own HTML, so that is read as well.
+    if (p.type === "Document" && p.response.status === 200 && isXPage(p.response.url)) documents.add(p.requestId);
+    if (!isXApi(p.response.url)) return;
+    requests.push(xRequestName(p.response.url));
     if (p.response.status === 429) limited = true;
-    if (BOOKMARKS_REQUEST.test(p.response.url)) wanted.set(p.requestId, p.response.status);
+    if (isBookmarksRequest(p.response.url)) wanted.set(p.requestId, p.response.status);
   });
   const settle = (status: number, body: unknown): void => {
     ready.push({ status, body });
   };
+  const text = ({ body, base64Encoded }: { body: string; base64Encoded: boolean }): string =>
+    base64Encoded ? Buffer.from(body, "base64").toString("utf8") : body;
   Network.on("loadingFinished", (p) => {
+    if (documents.delete(p.requestId)) {
+      const job = Network.getResponseBody({ requestId: p.requestId })
+        .then((r) => {
+          const embedded = extractEmbeddedBookmarks(text(r));
+          // No timeline in the page is normal (the older page fetches it separately). One that
+          // is there but unreadable is passed on as unreadable, so the capture fails loudly.
+          if (embedded.found) settle(200, embedded.body);
+        })
+        // A page whose HTML cannot be fetched is the older behaviour: wait for the request.
+        .catch(() => {})
+        .finally(() => pending.delete(job));
+      pending.add(job);
+      return;
+    }
     const status = wanted.get(p.requestId);
     if (status === undefined) return;
     wanted.delete(p.requestId);
     // A refusal needs no body: its status is the whole message.
     if (status !== 200) return settle(status, null);
     const job = Network.getResponseBody({ requestId: p.requestId })
-      .then(({ body, base64Encoded }) =>
-        settle(200, JSON.parse(base64Encoded ? Buffer.from(body, "base64").toString("utf8") : body)),
-      )
+      .then((r) => settle(200, JSON.parse(text(r))))
       // A body that cannot be fetched or parsed is passed on as unreadable, never dropped:
       // the capture then fails as a format change instead of quietly missing a page.
       .catch(() => settle(200, null))
@@ -102,6 +124,13 @@ function makeDriver(client: CDP.Client): PageDriver {
     },
     rateLimited: () => limited,
     wait: sleep,
+    async diagnostics() {
+      const r = await Runtime.evaluate({
+        expression: "JSON.stringify({path: location.pathname, title: document.title})",
+      });
+      const page = JSON.parse(String(r.result?.value ?? "{}")) as { path?: string; title?: string };
+      return describePage({ path: page.path ?? "", title: page.title ?? "", requests });
+    },
   };
 }
 

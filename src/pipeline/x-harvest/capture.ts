@@ -17,6 +17,66 @@ export interface PageDriver {
   /** True once any X API response came back 429. */
   rateLimited(): boolean;
   wait(ms: number): Promise<void>;
+  /** What the page was doing, for the failure message when no bookmarks arrived. */
+  diagnostics?(): Promise<string>;
+}
+
+const X_SITES = ["x.com", "twitter.com"];
+// The older page asks for "Bookmarks", the newer one for "bookmarksQuery".
+const BOOKMARKS_PATH = /^(?:\/i\/api)?\/graphql\/[^/]+\/(?:Bookmarks|bookmarksQuery)(?:\/|$)/;
+
+/** The address, when it is an https address on X's own sites (or a subdomain of them); otherwise null. */
+function xUrl(url: string): URL | null {
+  try {
+    const u = new URL(url);
+    const onX = X_SITES.some((site) => u.hostname === site || u.hostname.endsWith(`.${site}`));
+    return u.protocol === "https:" && onX ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+// X's API has two homes: under the site (x.com/i/api/…) and on its own host (api.x.com/…).
+const onApi = (u: URL): boolean =>
+  X_SITES.some((site) => u.hostname === `api.${site}`) || u.pathname.startsWith("/i/api/");
+
+/** A call to X's API, on either of its hosts. A 429 on any of these stops the capture. */
+export function isXApi(url: string): boolean {
+  const u = xUrl(url);
+  return u !== null && onApi(u);
+}
+
+/** The request that carries a page of bookmarks, under either of its names. The query string is not read. */
+export function isBookmarksRequest(url: string): boolean {
+  const u = xUrl(url);
+  return u !== null && onApi(u) && BOOKMARKS_PATH.test(u.pathname);
+}
+
+/** A page of X's own site, whose HTML may carry the first bookmarks inside it. */
+export function isXPage(url: string): boolean {
+  const u = xUrl(url);
+  return u !== null && !onApi(u);
+}
+
+/** The operation an X API call names ("bookmarksQuery"), or its path when it names none. Never the query string. */
+export function xRequestName(url: string): string {
+  let path = "";
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return "an unreadable address";
+  }
+  return /\/graphql\/[^/]+\/([^/]+)/.exec(path)?.[1] ?? path;
+}
+
+const MAX_NAMED_REQUESTS = 12;
+
+/** One line for the failure message: where the page ended up and which X requests it made. */
+export function describePage(d: { path: string; title: string; requests: readonly string[] }): string {
+  const names = [...new Set(d.requests)];
+  const shown = names.slice(0, MAX_NAMED_REQUESTS).join(", ");
+  const more = names.length > MAX_NAMED_REQUESTS ? `, and ${names.length - MAX_NAMED_REQUESTS} more` : "";
+  return `The page was at ${d.path || "an unknown address"}, titled "${d.title.slice(0, 80)}". X requests seen: ${names.length ? shown + more : "none"}.`;
 }
 
 /** "refused": X answered the bookmarks request with an error (a non-200, or an error body). */
@@ -58,9 +118,9 @@ export class FormatChangedError extends Error {
 
 /** The page never fetched its bookmarks at all (logged out without a redirect, an error page, or a renamed request). */
 export class NoBookmarksResponseError extends Error {
-  constructor() {
+  constructor(seen = "") {
     super(
-      "The bookmarks page never fetched its bookmarks, so nothing was scrolled. Open the profile by hand: X may be showing a sign-in prompt or an error page.",
+      `The bookmarks page never fetched its bookmarks, so nothing was scrolled. Open the profile by hand: X may be showing a sign-in prompt or an error page.${seen ? ` ${seen}` : ""}`,
     );
     this.name = "NoBookmarksResponseError";
   }
@@ -191,7 +251,10 @@ export async function capture(driver: PageDriver, o: CaptureOptions): Promise<Ca
     await driver.wait(o.initialMs);
     stop = await step();
     if (stop) return result(stop);
-    if (responses === 0) throw new NoBookmarksResponseError();
+    if (responses === 0) {
+      // The description is a help, not a need: failing to get it must not hide the real failure.
+      throw new NoBookmarksResponseError(await (driver.diagnostics?.() ?? Promise.resolve("")).catch(() => ""));
+    }
   }
 
   const enoughKnown = () => o.knownRunStop !== null && knownRun >= o.knownRunStop;

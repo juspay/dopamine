@@ -47,7 +47,7 @@ The rule is one visit to X per day, and never a retry of a refusal.
 | What happens | Exit code | What the job does |
 |---|---|---|
 | A login page, a "confirm it's you" or "unusual activity" page, a locked or suspended notice, HTTP 401/403/429 or any error on the bookmarks request, or an error body | 3 | Stops at once, keeps any bookmarks already read, records a cool-off of about a day (23 hours) in `videos/x_harvest_status.json`, alerts once. Not retried. |
-| The page never fetches its bookmarks (a sign-in prompt without a redirect, an error page) | 4 | Nothing is scrolled. Alerts once. Not retried; the next day's run tries again. |
+| The page never fetches its bookmarks and carries none in its HTML (a sign-in prompt without a redirect, an error page) | 4 | Nothing is scrolled. The message names the page's address, title and X requests. Alerts once. Not retried; the next day's run tries again. |
 | The answer is not a timeline this code knows, or posts are listed but none can be read (X changed its format) | 4 | Fails with "response format has probably changed" instead of reporting an empty success. Not retried. |
 | Chrome or its DevTools port did not start | 5 | Nothing reached X, so this alone is retried, up to 3 times, 60 s apart. |
 
@@ -93,4 +93,25 @@ Checked against the live site on 2026-11-20 with an account holding 8 bookmarks:
 headless runs, no challenge. The default was then changed to a visible window, which had
 not yet been run against X when this was written. Not exercised: a feed long enough to paginate,
 deleted or restricted posts, and X's own cap on how far back bookmarks go. X moves the tab
-to `/i/history`; the capture keys on the `Bookmarks` request, not on the address.
+to `/i/history`; the capture keys on the bookmarks data, not on the address.
+
+### The newer X page (found 2026-12-13)
+
+From 2026-12-10 one account was served a different X web page, and its capture failed every
+day with "never fetched its bookmarks". Another account on the same machine still got the
+older page, so both are supported:
+
+| | Older page | Newer page |
+|---|---|---|
+| First bookmarks | A separate request, `x.com/i/api/graphql/<id>/Bookmarks` | Inside the page's own HTML, as a quoted string in a script |
+| Later pages | The same request | Expected at `api.x.com/graphql/<id>/bookmarksQuery` |
+| Field names | `entryId`, `cursorType`, `content.itemContent`, text and date under `legacy` | `entry_id`, `cursor_type`, `content.content`, text and date under `details`, links in `url_entities`, media in `media_entities2` |
+
+The capture reads the page's HTML for an embedded timeline and accepts either request name
+and either set of field names. Not yet seen on the live site: the newer page's request for a
+second page of bookmarks. The account that showed the newer page held too few bookmarks to
+page, so `bookmarksQuery` is taken from the name in the page's code. If it is wrong, a run
+captures the first page only and does not record that it reached the end of the feed.
+
+When no bookmarks arrive at all, the failure message now ends with where the page was, its
+title and the names of the X requests it made, so a renamed request can be seen from the log.
