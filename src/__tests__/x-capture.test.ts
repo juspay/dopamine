@@ -10,10 +10,15 @@ import {
   capture,
   clampScrolls,
   coolingOffUntil,
+  describePage,
   detectStop,
   exitCodeFor,
+  isBookmarksRequest,
+  isXApi,
+  isXPage,
   mergeIncoming,
   statusAfter,
+  xRequestName,
 } from "../pipeline/x-harvest/capture.js";
 import type { XPost } from "../sources/x/parse.js";
 
@@ -181,6 +186,77 @@ describe("capture", () => {
     expect(d.scroll).not.toHaveBeenCalled();
   });
 
+  it("says what the page was doing when it never fetched its bookmarks", async () => {
+    const seen = describePage({ path: "/i/history", title: "History / X", requests: ["sidebarQuery"] });
+    const d = fakeDriver([], { diagnostics: async () => seen });
+    await expect(capture(d, opts)).rejects.toThrow(/never fetched its bookmarks.*\/i\/history.*sidebarQuery/);
+  });
+
+  it("still fails as no bookmarks when the description itself cannot be read", async () => {
+    const d = fakeDriver([], {
+      diagnostics: async () => {
+        throw new Error("the page is gone");
+      },
+    });
+    const err = await capture(d, opts).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NoBookmarksResponseError);
+    expect((err as Error).message).not.toContain("the page is gone");
+  });
+
+  it("captures bookmarks that arrive in the newer shape, then pages on as usual", async () => {
+    const newer = {
+      data: {
+        bookmark_timeline_v2: {
+          timeline: {
+            instructions: [
+              {
+                __typename: "TimelineAddEntries",
+                entries: [
+                  {
+                    entry_id: "tweet-7",
+                    content: {
+                      content: {
+                        tweet_results: {
+                          result: {
+                            __typename: "Tweet",
+                            rest_id: "7",
+                            core: { user_results: { result: { core: { screen_name: "h", name: "N" } } } },
+                            details: { full_text: "t7", created_at_ms: 1795000000000 },
+                          },
+                        },
+                      },
+                    },
+                  },
+                  { entry_id: "cursor-bottom-1", content: { cursor_type: "Bottom", value: "c" } },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    };
+    const d = fakeDriver([[newer], [body(["8"])], [body([])]]);
+    const r = await capture(d, opts);
+    expect(r.stop).toBe("done");
+    expect(r.posts.map((p) => p.id)).toEqual(["7", "8"]);
+    expect(r.reachedEnd).toBe(true);
+  });
+
+  it("fails as a format change when the page's own timeline could not be decoded", async () => {
+    const d = fakeDriver([[null]]);
+    await expect(capture(d, opts)).rejects.toBeInstanceOf(FormatChangedError);
+    expect(d.scroll).not.toHaveBeenCalled();
+  });
+
+  it("fails as a format change, not as an empty feed, when entries carry no id it knows", async () => {
+    const unknown = {
+      data: {
+        bookmark_timeline_v2: { timeline: { instructions: [{ entries: [{ entryKey: "tweet-1", content: {} }] }] } },
+      },
+    };
+    await expect(capture(fakeDriver([[unknown]]), opts)).rejects.toBeInstanceOf(FormatChangedError);
+  });
+
   it("does not mistake a bookmarked post's own words for a challenge", async () => {
     const d = fakeDriver([[body(["1"])], [body([])]], {
       state: async () => ({
@@ -307,5 +383,74 @@ describe("cool-off", () => {
     expect(coolingOffUntil(status, new Date("2026-11-21T05:00:01Z"))).toBeNull();
     expect(coolingOffUntil(null, now)).toBeNull();
     expect(coolingOffUntil({ cooloff_until: "nonsense" }, now)).toBeNull();
+  });
+});
+
+describe("which requests the capture reads", () => {
+  it("knows X's API on both of its hosts, and nothing else", () => {
+    expect(isXApi("https://x.com/i/api/graphql/abc/Bookmarks?variables=1")).toBe(true);
+    expect(isXApi("https://twitter.com/i/api/1.1/thing.json")).toBe(true);
+    expect(isXApi("https://api.x.com/graphql/abc/sidebarQuery")).toBe(true);
+    expect(isXApi("https://api.x.com/1.1/thing.json")).toBe(true);
+    expect(isXApi("https://x.com/i/bookmarks")).toBe(false);
+    expect(isXApi("https://abs.twimg.example/app.js")).toBe(false);
+    expect(isXApi("https://api.x.com.example.org/graphql/abc/bookmarksQuery")).toBe(false);
+    expect(isXApi("https://example.org/?u=https://api.x.com/graphql/abc/bookmarksQuery")).toBe(false);
+    expect(isXApi("http://api.x.com/graphql/abc/bookmarksQuery")).toBe(false);
+    expect(isXApi("https://notx.com/i/api/1.1/thing.json")).toBe(false);
+    expect(isXApi("https://x.com@example.org/i/api/1.1/thing.json")).toBe(false);
+    expect(isXApi("not an address")).toBe(false);
+  });
+
+  it("knows the bookmarks request under both of its names", () => {
+    expect(isBookmarksRequest("https://x.com/i/api/graphql/abc/Bookmarks?variables=1")).toBe(true);
+    expect(isBookmarksRequest("https://x.com/i/api/graphql/abc/Bookmarks")).toBe(true);
+    expect(isBookmarksRequest("https://api.x.com/graphql/abc/bookmarksQuery?variables=1")).toBe(true);
+    expect(isBookmarksRequest("https://api.x.com/graphql/abc/bookmarksQuery")).toBe(true);
+    expect(isBookmarksRequest("https://api.x.com/graphql/abc/BookmarksAllDelete")).toBe(false);
+    expect(isBookmarksRequest("https://api.x.com/graphql/abc/bookmarksQueryCount")).toBe(false);
+    expect(isBookmarksRequest("https://api.x.com/graphql/abc/sidebarQuery?q=/graphql/x/bookmarksQuery")).toBe(false);
+    expect(isBookmarksRequest("https://example.org/graphql/abc/bookmarksQuery")).toBe(false);
+  });
+
+  it("reads the HTML of X's own pages only", () => {
+    expect(isXPage("https://x.com/i/bookmarks")).toBe(true);
+    expect(isXPage("https://www.twitter.com/i/history")).toBe(true);
+    expect(isXPage("https://api.x.com/graphql/abc/bookmarksQuery")).toBe(false);
+    expect(isXPage("https://x.com/i/api/graphql/abc/Bookmarks")).toBe(false);
+    expect(isXPage("https://x.com.example.org/")).toBe(false);
+    expect(isXPage("https://example.org/x.com/")).toBe(false);
+  });
+
+  it("names a request without its query string", () => {
+    expect(xRequestName("https://api.x.com/graphql/abc/sidebarQuery?variables=%7B%22a%22%3A1%7D")).toBe("sidebarQuery");
+    expect(xRequestName("https://x.com/i/api/graphql/abc/Bookmarks")).toBe("Bookmarks");
+    expect(xRequestName("https://api.x.com/1.1/thing.json?token=abc#frag")).toBe("/1.1/thing.json");
+    expect(xRequestName("not an address")).toBe("an unreadable address");
+  });
+});
+
+describe("describePage", () => {
+  it("gives the address, the title and each request once", () => {
+    expect(describePage({ path: "/i/history", title: "History / X", requests: ["aQuery", "bQuery", "aQuery"] })).toBe(
+      'The page was at /i/history, titled "History / X". X requests seen: aQuery, bQuery.',
+    );
+  });
+
+  it("says so when there was no address and no request", () => {
+    expect(describePage({ path: "", title: "", requests: [] })).toBe(
+      'The page was at an unknown address, titled "". X requests seen: none.',
+    );
+  });
+
+  it("caps a long title and a long list of requests", () => {
+    const line = describePage({
+      path: "/i/history",
+      title: "t".repeat(200),
+      requests: Array.from({ length: 15 }, (_, i) => `q${i}`),
+    });
+    expect(line).toContain(`"${"t".repeat(80)}"`);
+    expect(line).toContain("q11, and 3 more.");
+    expect(line).not.toContain("q12");
   });
 });

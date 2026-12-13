@@ -4,7 +4,7 @@
 // types only). Every id, handle and text here is invented.
 import { describe, expect, it } from "vitest";
 import { xPostToSourceItem } from "../sources/x/map.js";
-import { parseBookmarksResponse } from "../sources/x/parse.js";
+import { extractEmbeddedBookmarks, parseBookmarksResponse } from "../sources/x/parse.js";
 
 const user = (handle: string, name = "A Name") => ({
   user_results: { result: { __typename: "User", rest_id: "u1", core: { screen_name: handle, name } } },
@@ -314,5 +314,204 @@ describe("xPostToSourceItem", () => {
   it("cuts the title at 120 characters and falls back to the handle for a post with no text", () => {
     expect(xPostToSourceItem({ ...post, text: "a".repeat(300) }).title).toHaveLength(120);
     expect(xPostToSourceItem({ ...post, text: "" }).title).toBe("Post by @handle_101");
+  });
+});
+
+// The shape X's newer page uses (recorded 2026-12-13, key paths and types only): snake_case
+// entry and cursor fields, the post one level deeper, text and date under `details`.
+const newTweet = (id: string, over: Record<string, unknown> = {}, details: Record<string, unknown> = {}) => ({
+  __typename: "Tweet",
+  rest_id: id,
+  core: user(`handle_${id}`),
+  details: { created_at_ms: 1795000000000, full_text: `text of ${id}`, ...details },
+  url_entities: [],
+  ...over,
+});
+const newEntry = (result: unknown, id = "1") => ({
+  entry_id: `tweet-${id}`,
+  sort_index: "9",
+  content: { __typename: "TimelineTimelineItem", content: { tweet_results: { rest_id: id, result } } },
+});
+const newCursor = (type: "Top" | "Bottom", value: string) => ({
+  entry_id: `cursor-${type.toLowerCase()}-9`,
+  content: { __typename: "TimelineTimelineCursor", cursor_type: type, value },
+});
+const newPage = (entries: unknown[]) => ({
+  data: { bookmark_timeline_v2: { timeline: { instructions: [{ __typename: "TimelineAddEntries", entries }] } } },
+});
+
+describe("parseBookmarksResponse, newer shape", () => {
+  it("reads id, author, date, text and the bottom cursor", () => {
+    const r = parseBookmarksResponse(
+      newPage([newEntry(newTweet("201"), "201"), newCursor("Top", "t"), newCursor("Bottom", "b2")]),
+    );
+    expect(r.recognised).toBe(true);
+    expect(r.entries).toBe(1);
+    expect(r.unparsed).toBe(0);
+    expect(r.bottomCursor).toBe("b2");
+    expect(r.posts).toEqual([
+      {
+        id: "201",
+        handle: "handle_201",
+        name: "A Name",
+        createdAt: new Date(1795000000000).toISOString(),
+        text: "text of 201",
+        links: [],
+        photos: [],
+        videoUrl: null,
+        quoted: null,
+      },
+    ]);
+  });
+
+  it("reads a date given as digits, and leaves a date it cannot read empty", () => {
+    const at = (created_at_ms: unknown) =>
+      parseBookmarksResponse(newPage([newEntry(newTweet("1", {}, { created_at_ms }))])).posts[0].createdAt;
+    expect(at("1795000000000")).toBe(new Date(1795000000000).toISOString());
+    expect(at("soon")).toBeNull();
+    expect(at(Number.NaN)).toBeNull();
+    expect(at(8.7e15)).toBeNull();
+  });
+
+  it("expands links, and reads photos and the best mp4 from the media list", () => {
+    const t = newTweet(
+      "1",
+      {
+        url_entities: [{ url: "https://t.co/aaa", expanded_url: "https://example.org/read", indices: [5, 21] }],
+        media_entities2: [
+          { type: "photo", media_url_https: "https://pbs.twimg.com/p.jpg", indices: [22, 38] },
+          {
+            type: "video",
+            media_url_https: "https://pbs.twimg.com/v.jpg",
+            indices: [22, 38],
+            video_info: {
+              variants: [
+                { content_type: "application/x-mpegURL", url: "https://video.twimg.com/pl.m3u8" },
+                { content_type: "video/mp4", bitrate: 100, url: "https://video.twimg.com/low.mp4" },
+                { content_type: "video/mp4", bitrate: 900, url: "https://video.twimg.com/high.mp4" },
+              ],
+            },
+          },
+        ],
+      },
+      { full_text: "Look https://t.co/aaa https://t.co/bbb" },
+    );
+    const p = parseBookmarksResponse(newPage([newEntry(t)])).posts[0];
+    expect(p.links).toEqual(["https://example.org/read"]);
+    expect(p.photos).toEqual(["https://pbs.twimg.com/p.jpg", "https://pbs.twimg.com/v.jpg"]);
+    expect(p.videoUrl).toBe("https://video.twimg.com/high.mp4");
+    expect(p.text).toBe("Look https://example.org/read");
+  });
+
+  it("counts a media item's place by character, and cuts nothing when that place holds no short link", () => {
+    const media = (indices: unknown) => ({
+      media_entities2: [{ type: "photo", media_url_https: "https://pbs.twimg.com/p.jpg", indices }],
+    });
+    const text = (over: Record<string, unknown>, full_text: string) =>
+      parseBookmarksResponse(newPage([newEntry(newTweet("1", over, { full_text }))])).posts[0].text;
+    // "😀" is one character for X and two for a JavaScript string.
+    expect(text(media([5, 21]), "😀 hi https://t.co/ccc")).toBe("😀 hi");
+    expect(text(media([0, 4]), "keep all of this")).toBe("keep all of this");
+    expect(text(media(["a", null]), "keep https://t.co/ddd")).toBe("keep https://t.co/ddd");
+    expect(text(media(undefined), "keep https://t.co/ddd")).toBe("keep https://t.co/ddd");
+  });
+
+  it("prefers the long-post text and reads its links", () => {
+    const t = newTweet("1", {
+      note_tweet: {
+        is_expandable: true,
+        note_tweet_results: {
+          result: {
+            text: "the whole long post https://t.co/eee",
+            entity_set: { urls: [{ url: "https://t.co/eee", expanded_url: "https://example.org/long" }] },
+          },
+        },
+      },
+    });
+    const p = parseBookmarksResponse(newPage([newEntry(t)])).posts[0];
+    expect(p.text).toBe("the whole long post https://example.org/long");
+    expect(p.links).toEqual(["https://example.org/long"]);
+  });
+
+  it("reads a quoted post, one level deep", () => {
+    const inner = newTweet("3", { quoted_tweet_results: { result: newTweet("4") } });
+    const t = newTweet("2", { quoted_tweet_results: { rest_id: "3", result: inner } });
+    const p = parseBookmarksResponse(newPage([newEntry(t)])).posts[0];
+    expect(p.quoted?.id).toBe("3");
+    expect(p.quoted?.text).toBe("text of 3");
+    expect(p.quoted?.quoted).toBeNull();
+  });
+
+  it("counts a post it cannot read as unparsed, and a page of cursors only as the end of the feed", () => {
+    const bad = parseBookmarksResponse(newPage([newEntry({ __typename: "SomethingNew" })]));
+    expect([bad.recognised, bad.entries, bad.unparsed, bad.posts.length]).toEqual([true, 1, 1, 0]);
+    const end = parseBookmarksResponse(newPage([newCursor("Top", "t"), newCursor("Bottom", "b")]));
+    expect([end.recognised, end.entries, end.bottomCursor]).toEqual([true, 0, "b"]);
+  });
+
+  it("reads a page that mixes both shapes", () => {
+    const r = parseBookmarksResponse(newPage([entry(tweet("1"), "1"), newEntry(newTweet("2"), "2")]));
+    expect(r.posts.map((p) => p.id)).toEqual(["1", "2"]);
+  });
+});
+
+describe("parseBookmarksResponse, a shape it does not know", () => {
+  it("does not call entries with no id under either name an empty feed", () => {
+    const r = parseBookmarksResponse(newPage([{ entryIdentifier: "tweet-1", content: {} }, { id: "cursor-bottom-1" }]));
+    expect(r.recognised).toBe(false);
+    expect(r.entries).toBe(0);
+  });
+
+  it("still recognises a timeline with no entries at all, and one with only unknown kinds of entry", () => {
+    expect(parseBookmarksResponse(newPage([])).recognised).toBe(true);
+    expect(parseBookmarksResponse(newPage([{ entry_id: "promo-1", content: {} }])).recognised).toBe(true);
+  });
+});
+
+describe("extractEmbeddedBookmarks", () => {
+  /** The page X's newer client sends: the timeline as a quoted string inside a script. */
+  const html = (payload: unknown, lead = "") =>
+    `<!DOCTYPE html><html><body><div id="root"></div><script>($R=>$R[30]=Object.assign($R[31],{status:"success",result:$R[32]={kind:0,${lead}value:${JSON.stringify(JSON.stringify(payload))}}}))($R["tsr"]);document.currentScript.remove()</script></body></html>`;
+
+  it("returns the timeline a page carries, readable by the parser", () => {
+    const payload = newPage([
+      newEntry(newTweet("301", {}, { full_text: 'she said "hi" \\ and left\nthen 😀' }), "301"),
+      newCursor("Bottom", "b3"),
+    ]);
+    const r = extractEmbeddedBookmarks(html(payload));
+    expect(r).toEqual({ found: true, body: payload });
+    const parsed = parseBookmarksResponse(r.found ? r.body : null);
+    expect(parsed.posts[0].text).toBe('she said "hi" \\ and left\nthen 😀');
+    expect(parsed.bottomCursor).toBe("b3");
+  });
+
+  it("reads the older timeline names too", () => {
+    const payload = page([entry(tweet("1"))], "bookmark_timeline");
+    expect(extractEmbeddedBookmarks(html(payload))).toEqual({ found: true, body: payload });
+  });
+
+  it("says a page without a timeline has none", () => {
+    expect(extractEmbeddedBookmarks("")).toEqual({ found: false });
+    expect(extractEmbeddedBookmarks("<html><body>Bookmarks</body></html>")).toEqual({ found: false });
+    // The bare word, as it appears in the page's own code, is not a timeline.
+    expect(extractEmbeddedBookmarks('<script>q("bookmark_timeline_v2")</script>')).toEqual({ found: false });
+    expect(extractEmbeddedBookmarks(html({ data: { other_timeline: {} } }))).toEqual({ found: false });
+  });
+
+  it("reports a timeline it cannot decode as unreadable, never as absent", () => {
+    const good = html(newPage([newEntry(newTweet("1"))]));
+    const unreadable = { found: true, body: null };
+    // Cut off before the string closes.
+    expect(extractEmbeddedBookmarks(good.slice(0, good.indexOf("tweet-1")))).toEqual(unreadable);
+    // The string closes, but what it holds is not JSON.
+    expect(
+      extractEmbeddedBookmarks(String.raw`<script>x={value:"{\"data\":{\"bookmark_timeline_v2\":{"}</script>`),
+    ).toEqual(unreadable);
+    // No opening `value:"` before the timeline, or one too far back to be its own.
+    expect(extractEmbeddedBookmarks(String.raw`<script>x={v:"{\"bookmark_timeline_v2\":1}"}</script>`)).toEqual(
+      unreadable,
+    );
+    const far = String.raw`<script>x={value:"",pad:"${"p".repeat(300)}",data:"{\"bookmark_timeline_v2\":1}"}</script>`;
+    expect(extractEmbeddedBookmarks(far)).toEqual(unreadable);
   });
 });
