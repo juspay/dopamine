@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanGitEnv, defaultRunGit } from "../proposals/git.js";
 import type { McpToolClient } from "../proposals/mcp-client.js";
 import { createBitbucketScanner } from "../proposals/scanners/bitbucket.js";
@@ -9,6 +9,10 @@ import { createGithubScanner } from "../proposals/scanners/github.js";
 import { createLocalGitScanner } from "../proposals/scanners/local-git.js";
 import { mergeReports } from "../proposals/scanners/merge.js";
 import { type ActiveRepo, capWarnings, hostOf, normalizeRemote, type ScanReport } from "../proposals/scanners/types.js";
+
+// These tests build real repositories in a temp folder: one test runs about 25 git commands. On a busy
+// machine each takes a second or more, and the default 20 s limit then fails the test for no fault of the code.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const runGit = defaultRunGit;
 
@@ -464,7 +468,7 @@ describe("local scanner edge cases", () => {
     expect(r.truncated).toBe(true);
     expect(r.warnings).toHaveLength(26);
     expect(r.warnings?.at(-1)).toBe("... and 5 more warnings");
-  }, 60_000);
+  });
 
   it("counts commits on a detached HEAD checkout", async () => {
     const root = path.join(tmp, "detached");
