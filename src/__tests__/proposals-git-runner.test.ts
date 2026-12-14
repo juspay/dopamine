@@ -54,20 +54,45 @@ describe("scanner timeout and clone dir config", () => {
     expect(SCANNER_GIT_TIMEOUT_MS).toBe(10 * 60_000);
   });
 
+  // Every path here is invented. No test names the real home directory, the root or a system folder,
+  // not even as the value to reject: a mutant that drops the check would turn that value into a target.
+  const HOME = "/invented-volume/people/someone";
+  const DEFAULT = "/invented-volume/people/someone/.cache/dopamine/proposals/clones";
+
   it("ignores a relative PROPOSALS_CLONE_DIR with one warning", () => {
     const warnings: string[] = [];
-    const def = path.join(os.homedir(), ".cache", "dopamine", "proposals", "clones");
-    expect(resolveCloneDir("relative/dir", (m) => warnings.push(m))).toBe(def);
+    const warn = (m: string) => warnings.push(m);
+    expect(resolveCloneDir("relative/dir", warn, HOME)).toBe(DEFAULT);
     expect(warnings).toHaveLength(1);
-    expect(resolveCloneDir(undefined, (m) => warnings.push(m))).toBe(def);
-    expect(resolveCloneDir("/abs/dir/clones", (m) => warnings.push(m))).toBe("/abs/dir/clones");
+    expect(resolveCloneDir(undefined, warn, HOME)).toBe(DEFAULT);
+    expect(resolveCloneDir("", warn, HOME)).toBe(DEFAULT);
+    expect(resolveCloneDir("/invented-volume/dir/clones", warn, HOME)).toBe("/invented-volume/dir/clones");
+    expect(resolveCloneDir("/invented-volume/people/someone/clones", warn, HOME)).toBe(
+      "/invented-volume/people/someone/clones",
+    );
     expect(warnings).toHaveLength(1);
   });
 
-  it.each(["/", os.homedir(), "/tmp", "/tmp/x", `${os.homedir()}/`])("rejects the too-broad clone dir %s", (v) => {
+  it.each([
+    ["one level deep", "/invented-volume"],
+    ["two levels deep", "/invented-volume/people"],
+    ["two levels deep, written with a trailing slash", "/invented-volume/people/"],
+    ["the home folder itself", HOME],
+    ["the home folder with a trailing slash", `${HOME}/`],
+    ["the home folder reached through ..", `${HOME}/x/..`],
+  ])("rejects a too-broad clone dir: %s", (_what, v) => {
     const warnings: string[] = [];
-    const def = path.join(os.homedir(), ".cache", "dopamine", "proposals", "clones");
-    expect(resolveCloneDir(v, (m) => warnings.push(m))).toBe(def);
+    expect(resolveCloneDir(v, (m) => warnings.push(m), HOME)).toBe(DEFAULT);
     expect(warnings).toHaveLength(1);
+  });
+
+  it("uses the given home folder for the default, and rejects only that one", () => {
+    const other = "/invented-volume/people/another";
+    const warnings: string[] = [];
+    expect(resolveCloneDir(HOME, (m) => warnings.push(m), other)).toBe(HOME);
+    expect(warnings).toHaveLength(0);
+    expect(resolveCloneDir(undefined, (m) => warnings.push(m), other)).toBe(
+      `${other}/.cache/dopamine/proposals/clones`,
+    );
   });
 });

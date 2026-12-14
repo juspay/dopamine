@@ -26,13 +26,20 @@ const DEFAULT_DECIDE_FLOOR = 0.8;
  */
 const DEFAULT_JUDGE_MODEL = "gemini-3.1-flash-lite";
 
-/** `PROPOSALS_CLONE_DIR` must be absolute; a relative value is ignored (it would land inside the working tree). */
-export function resolveCloneDir(envValue: string | undefined, warn: (m: string) => void = console.warn): string {
-  const fallback = path.join(os.homedir(), ".cache", "dopamine", "proposals", "clones");
+/**
+ * `PROPOSALS_CLONE_DIR` must be absolute; a relative value is ignored (it would land inside the working tree).
+ * `home` is a parameter so tests can pass an invented folder and never name the real home directory.
+ */
+export function resolveCloneDir(
+  envValue: string | undefined,
+  warn: (m: string) => void = console.warn,
+  home: string = os.homedir(),
+): string {
+  const fallback = path.join(home, ".cache", "dopamine", "proposals", "clones");
   if (!envValue) return fallback;
   const resolved = path.resolve(envValue);
   const depth = resolved.split(path.sep).filter(Boolean).length;
-  if (!path.isAbsolute(envValue) || depth < 3 || resolved === path.resolve(os.homedir())) {
+  if (!path.isAbsolute(envValue) || depth < 3 || resolved === path.resolve(home)) {
     warn(
       "PROPOSALS_CLONE_DIR must be an absolute path at least 3 levels deep and not the home directory; ignoring it and using the default clone directory",
     );
