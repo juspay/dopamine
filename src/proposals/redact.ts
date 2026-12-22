@@ -8,6 +8,22 @@ const MIN_SECRET_LENGTH = 8;
 const NAMED_SECRET_VARS = ["BITBUCKET_TOKEN", "SLACK_MCP_XOXP_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"];
 const SECRET_NAME_SUFFIX = /(_TOKEN|_SECRET|_PASSWORD|_API_KEY)$/i;
 
+/**
+ * Token shapes with a fixed prefix. One list for redaction here and for the implementer's diff scan,
+ * so the two cannot drift. `re` is the redaction pattern (broad: it must never narrow); `detect` is the
+ * stricter pattern the diff scan uses so short look-alikes are not reported as secrets.
+ * Every pattern is linear: a literal prefix and one character class.
+ */
+export const SECRET_SHAPES: { name: string; re: RegExp; detect: RegExp }[] = [
+  { name: "api-key-sk", re: /\bsk-[A-Za-z0-9_-]{16,}/, detect: /\bsk-[A-Za-z0-9_-]{20,}/ },
+  { name: "stripe-live-key", re: /\b[sr]k_live_[A-Za-z0-9]+/, detect: /\b[sr]k_live_[A-Za-z0-9]{8,}/ },
+  { name: "slack-token", re: /xox[abpsr]-[A-Za-z0-9-]+/, detect: /xox[abpsr]-[A-Za-z0-9-]{10,}/ },
+  { name: "github-token", re: /gh[pousr]_[A-Za-z0-9]+/, detect: /gh[pousr]_[A-Za-z0-9]{20,}/ },
+  { name: "github-token", re: /github_pat_[A-Za-z0-9_]+/, detect: /github_pat_[A-Za-z0-9_]{20,}/ },
+  { name: "google-api-key", re: /AIza[A-Za-z0-9_-]+/, detect: /AIza[A-Za-z0-9_-]{30,}/ },
+  { name: "aws-access-key", re: /(?:AKIA|ASIA)[A-Z0-9]+/, detect: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
+];
+
 const REPLACEMENTS: [RegExp, string][] = [
   // URL credentials: keep the scheme, drop user:password.
   // The scheme is bounded: an open-ended run made a long "a.a.a." text quadratic.
@@ -25,12 +41,7 @@ const REPLACEMENTS: [RegExp, string][] = [
     /\b(?:[Bb]asic|BASIC)\s+(?=[A-Za-z0-9+/]*(?:[0-9+/]|[a-z][A-Z])|[A-Za-z0-9+/]{8,}=)[A-Za-z0-9+/]{8,}={0,2}/g,
     "[redacted]",
   ],
-  [/\bsk-[A-Za-z0-9_-]{16,}/g, "[redacted]"],
-  [/xox[abpr]-[A-Za-z0-9-]+/g, "[redacted]"],
-  [/ghp_[A-Za-z0-9]+/g, "[redacted]"],
-  [/github_pat_[A-Za-z0-9_]+/g, "[redacted]"],
-  [/AIza[A-Za-z0-9_-]+/g, "[redacted]"],
-  [/AKIA[A-Z0-9]+/g, "[redacted]"],
+  ...SECRET_SHAPES.map(({ re }): [RegExp, string] => [new RegExp(re.source, "g"), "[redacted]"]),
 ];
 
 export interface RedactOptions {
