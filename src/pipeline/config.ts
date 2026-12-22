@@ -175,7 +175,8 @@ export const CONFIG = {
     REPORT_DIR: path.resolve("videos", "proposal_reports"),
     WEEKLY_MIN: 7,
     WEEKLY_MAX: 15,
-    MIN_SCORE: 0.5,
+    /** The score of a medium change with full evidence, high fit and ordinary value. Large changes stay below it. */
+    MIN_SCORE: 0.3,
     /** The Slack notice is sent only when PROPOSALS_SLACK_ENABLED=1 and a channel is set; otherwise only the preview file is written. */
     SLACK_ENABLED: process.env.PROPOSALS_SLACK_ENABLED === "1",
     SLACK_CHANNEL_ID: process.env.PROPOSALS_SLACK_CHANNEL_ID ?? "",

@@ -357,8 +357,9 @@ function checkBranch(branch: unknown): string {
 /** git's own words for a branch the source does not have (clone and fetch say it differently). */
 const MISSING_BRANCH_RE = /Remote branch .* not found in upstream|couldn't find remote ref/;
 
+/** The URL wins when both are set: a local checkout's own copy of the branch can be months old. */
 function sourceArg(source: { path?: string; cloneUrl?: string }): { arg: string; localPath?: string } {
-  if (source.path !== undefined) {
+  if (source.cloneUrl === undefined && source.path !== undefined) {
     const p = source.path;
     if (p.includes("\0") || !path.isAbsolute(p)) throw new Error("clone source path must be absolute");
     // git percent-decodes file:// paths, and # and ? would end the path: escape them.

@@ -431,8 +431,8 @@ describe("runDrain verdicts and proposals", () => {
       },
     });
     await runDrain(h.deps);
-    // Tier C scores 0.32, under the minimum, so the proposal is in the archive.
-    expect(Object.values(h.archive.value)[0].evidenceTier).toBe("C");
+    // Small, low risk and tier C scores 0.32: shown, and the page labels the tier.
+    expect(Object.values(h.proposals.value)[0].evidenceTier).toBe("C");
   });
 });
 

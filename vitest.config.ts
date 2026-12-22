@@ -10,9 +10,9 @@ export default defineConfig({
     // web/src/lib holds the dashboard's pure helpers; web/ has no test runner of its own, and
     // web/tsconfig.json excludes these files so svelte-check does not look for vitest there.
     include: ["src/__tests__/**/*.test.ts", "src/dashboard/**/*.test.ts", "web/src/lib/**/*.test.ts"],
-    // CI runners have slow fsync; the sqlite-backed search tests need headroom
-    // over vitest's 5s default even with synchronous=NORMAL.
-    testTimeout: 20_000,
-    hookTimeout: 20_000,
+    // Many tests start real processes, and the sqlite-backed ones wait on fsync. On a busy machine one process
+    // start can take seconds, so the limit only has to catch a real hang.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 });

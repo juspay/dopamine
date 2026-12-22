@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CONFIG } from "../pipeline/config.js";
 import {
   fitFromConfidence,
   type Scored,
@@ -13,6 +14,12 @@ const calib = { multiplier: 1 };
 const base = { fit: 1, tier: "A", value: 5, effort: "S" } as const;
 
 describe("scoreProposal", () => {
+  it("shows an ordinary medium change with full evidence, but not a weakly sourced or a large one", () => {
+    const min = CONFIG.PROPOSALS.MIN_SCORE;
+    expect(scoreProposal({ ...base, value: 3, effort: "M" }, calib)).toBeGreaterThanOrEqual(min);
+    expect(scoreProposal({ ...base, value: 3, effort: "M", tier: "B" }, calib)).toBeLessThan(min);
+    expect(scoreProposal({ ...base, value: 5, effort: "L" }, calib)).toBeLessThan(min);
+  });
   it("never returns a negative score from a negative fit or multiplier", () => {
     expect(scoreProposal({ ...base, fit: -1 }, calib)).toBe(0);
     expect(scoreProposal({ ...base, fit: -1 }, { multiplier: -3 })).toBe(0);

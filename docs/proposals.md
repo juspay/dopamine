@@ -33,7 +33,7 @@ that is not valid stops the run with a message.
 | `repos` | One entry per project. The key must be the project's name in `projects.json`. | none |
 | `repos.<name>.level` | `off`, `propose`, or `propose+implement`. | `propose` |
 | `repos.<name>.remote` | `github` or `bitbucket`. Required. | |
-| `repos.<name>.source` | `path` (a local checkout) or `cloneUrl`. At least one is required. | |
+| `repos.<name>.source` | `path` (a local checkout), `cloneUrl`, or both. Set both to build proposals: the drain then reads the current code from `cloneUrl`, and the implementer works from `path`. With `path` alone, the drain reads that checkout's own copy of the branch, which can be old. | |
 | `repos.<name>.defaultBranch` | The branch to read. Required. | |
 | `implementer` | `claude-code`, `codex` or `sara`. | `claude-code` |
 | `dailyTokenBudget` | Most model tokens the drain spends in one UTC day. At least 50000. | 2000000 |

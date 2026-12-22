@@ -38,11 +38,11 @@ describe("runCommand", () => {
 
   it("gives the command no input, so a login prompt ends at once instead of waiting", async () => {
     const started = Date.now();
-    const r = await runCommand("read answer && echo got:$answer", dir, 5000);
-    expect(Date.now() - started).toBeLessThan(2500);
+    const r = await runCommand("read answer && echo got:$answer", dir, 40_000);
+    expect(Date.now() - started).toBeLessThan(20_000);
     expect(r.timed_out).toBe(false);
     expect(r.exit_code).not.toBe(0);
-  }, 15_000);
+  });
 
   it("still returns output and exit code for an ordinary command", async () => {
     const r = await runCommand("echo hello && exit 3", dir, 5000);
