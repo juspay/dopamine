@@ -54,6 +54,7 @@
     "proposals:implement": "node dist/proposals/cli-implement.js",
     "proposals:report": "node dist/proposals/cli-report.js",
     "dashboard": "node dist/agents/dashboard.js",
+    "knowledge:rehear": "node dist/scripts/rehear-videos.js",
     "merge-kb": "node dist/scripts/merge-knowledge-bases.js",
     "sources:preview": "node dist/scripts/sources-preview.js",
     "egress:proxy": "node dist/net/egress-proxy-cli.js",

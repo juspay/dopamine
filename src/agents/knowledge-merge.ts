@@ -42,13 +42,11 @@ function asStr(x: unknown): string {
 export function isKnowledgeComplete(
   entry: CompletenessInput | undefined,
   minVisualChars: number,
-  minTakeaways = 3
+  minTakeaways = 3,
 ): boolean {
   if (!entry || entry.error) return false;
   const visualLen = asStr(entry.visual_description).trim().length;
-  const takeaways = Array.isArray(entry.key_takeaways)
-    ? entry.key_takeaways.length
-    : 0;
+  const takeaways = Array.isArray(entry.key_takeaways) ? entry.key_takeaways.length : 0;
   return visualLen >= minVisualChars && takeaways >= minTakeaways;
 }
 
@@ -71,18 +69,28 @@ export function pickMore<T>(next: unknown, prev: unknown): T[] {
 }
 
 /**
+ * Merge an extraction that heard the video over an entry that may only have seen still pictures. The spoken
+ * transcript wins even when the old on-screen text was longer, and so do the takeaways drawn from it.
+ */
+export function mergeHeardKnowledge(next: Knowledge, existing: Partial<Knowledge> | undefined): Knowledge {
+  const merged = mergeKnowledge(next, existing);
+  return {
+    ...merged,
+    transcript: asStr(next.transcript).trim() ? next.transcript : merged.transcript,
+    ...(next.key_takeaways.length >= 3 ? { key_takeaways: next.key_takeaways, topics: next.topics } : {}),
+  };
+}
+
+/**
  * Merge a fresh extraction with an existing entry so no field regresses.
  * Returns only the Knowledge content fields (caller adds filename/category).
  */
-export function mergeKnowledge(
-  next: Knowledge,
-  existing: Partial<Knowledge> | undefined
-): Knowledge {
+export function mergeKnowledge(next: Knowledge, existing: Partial<Knowledge> | undefined): Knowledge {
   return {
-    transcript:          pickLonger(next.transcript, existing?.transcript),
-    visual_description:  pickLonger(next.visual_description, existing?.visual_description),
+    transcript: pickLonger(next.transcript, existing?.transcript),
+    visual_description: pickLonger(next.visual_description, existing?.visual_description),
     links_and_resources: pickMore(next.links_and_resources, existing?.links_and_resources),
-    key_takeaways:       pickMore(next.key_takeaways, existing?.key_takeaways),
-    topics:              pickMore(next.topics, existing?.topics),
+    key_takeaways: pickMore(next.key_takeaways, existing?.key_takeaways),
+    topics: pickMore(next.topics, existing?.topics),
   };
 }
