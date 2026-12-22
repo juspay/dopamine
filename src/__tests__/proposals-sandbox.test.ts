@@ -994,6 +994,11 @@ describe("prepareClone", { timeout: 60_000 }, () => {
     await expect(go({})).rejects.toThrow();
     expect(fs.existsSync(dir)).toBe(false);
   });
+
+  it("reads from the cloneUrl when a path is set too", async () => {
+    const both = { path: src, cloneUrl: "http://example.invalid/x.git", branch: "main" };
+    await expect(prepareClone(both, path.join(base, "both"), defaultRunGit, base)).rejects.toThrow(/clone url must be/);
+  });
 });
 
 describe("hostile git environment", { timeout: 60_000 }, () => {

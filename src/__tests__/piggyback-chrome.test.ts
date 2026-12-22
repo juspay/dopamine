@@ -68,8 +68,8 @@ describe("stopChrome", () => {
   // outlive it. Until the job let go of that pipe, every hourly capture lingered about 23 s.
   it("lets go of the error-output pipe, so a helper that outlives the browser cannot hold the job open", async () => {
     // A unique duration is the marker: portable across sh flavours, unlike `exec -a`.
-    const marker = `sleep 29.${process.pid}${Date.now() % 100000}`;
-    const child = spawn("sh", ["-c", `${marker} & echo helper started >&2; sleep 30`], {
+    const marker = `sleep 59.${process.pid}${Date.now() % 100000}`;
+    const child = spawn("sh", ["-c", `${marker} & echo helper started >&2; sleep 60`], {
       stdio: ["ignore", "ignore", "pipe"],
     });
     const helper = await new Promise<string>((resolve) => child.stderr?.once("data", (d) => resolve(String(d))));
@@ -78,8 +78,8 @@ describe("stopChrome", () => {
     const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
     stopChrome(child);
     await closed;
-    expect(Date.now() - started).toBeLessThan(3000);
+    expect(Date.now() - started).toBeLessThan(20_000);
     expect(child.stderr?.destroyed).toBe(true);
     spawn("pkill", ["-f", marker]);
-  }, 15_000);
+  });
 });

@@ -488,11 +488,12 @@ describe("tool adapter budgets", () => {
       "   500 | line 500\n   501 | line 501\n   502 | line 502",
     );
   });
-  it("stops after 600 KB of total output", async () => {
-    const wide = Array.from({ length: 400 }, () => "y".repeat(1000)).join("\n");
+  it("stops after 200 KB of total output", async () => {
+    const wide = Array.from({ length: 150 }, () => "y".repeat(1000)).join("\n");
     const t = toolAdapters(fakeTools({ "w.txt": wide }))[0];
     let last = "";
-    for (let n = 0; n < 5; n++) last = await t.execute({ path: "w.txt" });
+    expect(await t.execute({ path: "w.txt" })).not.toMatch(/budget/);
+    for (let n = 0; n < 2; n++) last = await t.execute({ path: "w.txt" });
     expect(last).toMatch(/^error: .*budget/);
   });
 });
@@ -523,6 +524,18 @@ function fakeNeuroLink(over: { generate?: () => Promise<unknown>; failRegisterAt
   return { nl, registered, unregistered, generate };
 }
 
+describe("tool call budget", () => {
+  it("tells the model its budget, and refuses calls past it across all three tools", async () => {
+    const budget = Number(/at most (\d+) tool calls/.exec(buildGroundingPrompt({ learning, profile }))?.[1]);
+    expect(budget).toBeLessThan(30);
+    const adapters = toolAdapters(fakeTools());
+    const call = (n: number) => adapters[n % 3]?.execute({ path: "", pattern: "x" });
+    for (let n = 0; n < budget; n++) expect(await call(n)).not.toMatch(/no tool calls left/);
+    for (let n = 0; n < 3; n++) expect(await call(n)).toMatch(/no tool calls left/);
+    expect(await toolAdapters(fakeTools())[1]?.execute({ path: "" })).not.toMatch(/no tool calls left/);
+  });
+});
+
 describe("createVertexGroundGenerate (critical 2, important 4)", () => {
   const NAMES = ["dopamine_read_file", "dopamine_list_dir", "dopamine_search_code"];
   it("passes an exact allowlist and bounded options, never disableTools", async () => {
@@ -535,7 +548,7 @@ describe("createVertexGroundGenerate (critical 2, important 4)", () => {
       provider: "vertex",
       model: CONFIG.BRIEF_MODEL,
       output: { format: "json" },
-      maxSteps: 15,
+      maxSteps: 30,
       timeout: 300_000,
       toolFilter: NAMES,
       toolRoots: [],

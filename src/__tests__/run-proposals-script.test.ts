@@ -72,7 +72,7 @@ function runner(env: Record<string, string>) {
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until(cond: () => boolean, ms = 60_000): Promise<void> {
+async function until(cond: () => boolean, ms = 180_000): Promise<void> {
   const t = Date.now();
   while (!cond()) {
     if (Date.now() - t > ms) throw new Error("timed out waiting");

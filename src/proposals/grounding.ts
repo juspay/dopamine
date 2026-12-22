@@ -30,10 +30,13 @@ const MAX_FILES = 20;
 const MAX_NEW_FILES = 10;
 const MAX_LINE = 1_000_000;
 const WINDOW = 3;
-const MAX_STEPS = 15;
+/** Lower than MAX_STEPS, so the model always has steps left to write its answer. */
+const MAX_TOOL_CALLS = 24;
+const MAX_STEPS = 30;
 const TOOL_TIMEOUT_MS = 300_000;
 const DEFAULT_READ_LINES = 400;
-const OUTPUT_BUDGET_BYTES = 600 * 1024;
+/** Everything read is sent again on each later step, so this bounds the cost of one learning. */
+const OUTPUT_BUDGET_BYTES = 200 * 1024;
 
 /** Words that carry no evidence on their own (language keywords, module boilerplate, licence headers). */
 const STOPLIST: ReadonlySet<string> = new Set([
@@ -229,6 +232,7 @@ export function buildGroundingPrompt(i: { learning: LearningText; brief?: BriefA
   ].join("\n");
   return [
     "You decide whether a learning from a video applies to a repository. Read the repository with the tools provided (dopamine_read_file, dopamine_list_dir, dopamine_search_code) before you answer. Cite only lines you have actually read through those tools. dopamine_read_file shows a line-number column that is not part of the file; cite the number from that column. A quote is a single line copied exactly, without that column.",
+    `You have at most ${MAX_TOOL_CALLS} tool calls. Search first, read only what decides the question, and answer as soon as you can.`,
     "Verdicts: propose (the repo would benefit and the change is concrete), already-have (the repo already does this), not-fit (it does not apply), need-info (cannot tell from the code).",
     "Reply with a single JSON object and nothing else: no prose, no code fence.",
     'Shape: {"verdict": "propose|already-have|not-fit|need-info", "reason": string, "citations": [{"file": string, "line": number, "quote": string}], "files": string[] (existing files the change would touch), "newFiles": string[] (optional, files the change would create), "effort": "S|M|L", "risk": "low|medium|high", "firstPr": string (what the first pull request would do)}',
@@ -497,13 +501,15 @@ async function readCapped(tools: ReadOnlyTools, a: Record<string, unknown>): Pro
 
 /**
  * The three read-only tools as NeuroLink tool definitions. Handlers never throw: errors come back as short strings.
- * Total output per set of adapters is capped; build a fresh set per model call.
+ * Total output and the number of calls per set of adapters are capped; build a fresh set per model call.
  */
 export function toolAdapters(tools: ReadOnlyTools): ToolAdapter[] {
   let used = 0;
+  let calls = 0;
   const safe =
     (fn: (a: Record<string, unknown>) => Promise<string>) =>
     async (params: unknown): Promise<string> => {
+      if (++calls > MAX_TOOL_CALLS) return "error: no tool calls left. Reply now with the JSON object.";
       try {
         const out = await fn(args(params));
         const size = Buffer.byteLength(out);
