@@ -9,8 +9,8 @@ import { CONFIG } from "../pipeline/config.js";
 import { assertNotTruncated } from "../utils/generation.js";
 import { sleep, exponentialBackoff } from "../utils/rate-limit.js";
 import { safeJsonParse } from "../utils/json-repair.js";
-import { getThumbnailPath, extractVideoFrames } from "../utils/video.js";
-import { isKnowledgeComplete, mergeKnowledge } from "./knowledge-merge.js";
+import { getThumbnailPath, extractVideoFrames, videoForModel } from "../utils/video.js";
+import { isKnowledgeComplete, mergeHeardKnowledge, mergeKnowledge } from "./knowledge-merge.js";
 import type { AcquiredAssets } from "../types/index.js";
 import type { LaneItem } from "../pipeline/lanes.js";
 
@@ -20,11 +20,13 @@ interface ClassificationEntry {
   error?: string;
 }
 
-interface KnowledgeEntry extends Knowledge {
+export interface KnowledgeEntry extends Knowledge {
   filename: string;
   category: string;
   error?: string;
   low_content?: boolean;
+  /** The model got the video with its sound, not only still pictures. */
+  heard?: boolean;
 }
 
 export const KNOWLEDGE_PROMPT = `
@@ -57,16 +59,33 @@ const TRANSCRIPT_WITH_FRAMES_NOTE =
   "\n\nOfficial transcript provided — use it verbatim for the transcript field. " +
   "Analyze the video frames for visual_description, topics, key_takeaways, and links_and_resources.";
 
+const VIDEO_NOTE =
+  "\n\nNote: You receive the full video with its sound, followed by still pictures, which are sharper copies of its " +
+  "frames. Read names, code and links from the pictures. In the transcript field write what is SPOKEN, word for word, " +
+  "in the language spoken. Leave out background music and song lyrics. If nobody speaks, transcribe the legible " +
+  "on-screen text instead, in reading order. Use both speech and pictures for all other fields.";
+
 const MIN_VISUAL_CHARS = parseInt(process.env.MIN_VISUAL_CHARS ?? "200", 10);
 
 export interface KnowledgeRequest {
-  input: { text: string; images?: Buffer[]; files?: string[] };
+  input: { text: string; images?: (Buffer | string)[]; files?: string[] };
   transcriptOverride: string | null;
 }
 
 /** Build the NeuroLink input from resolved assets + pre-extracted frames.
- *  Priority: frames (+optional transcript) → transcript-only → thumbnail/video file → text-only. */
-export function buildKnowledgeRequest(assets: AcquiredAssets, frames: Buffer[] | null): KnowledgeRequest {
+ *  Priority: frames + transcript → video with sound (+ frames) → frames → transcript-only → thumbnail/video
+ *  file → text-only. `video` is a data URL: NeuroLink turns a video passed as a file into still pictures. */
+export function buildKnowledgeRequest(
+  assets: AcquiredAssets,
+  frames: Buffer[] | null,
+  video: string | null = null,
+): KnowledgeRequest {
+  if (video !== null && assets.transcriptText === null) {
+    return {
+      input: { text: KNOWLEDGE_PROMPT + VIDEO_NOTE, images: [video, ...(frames ?? [])] },
+      transcriptOverride: null,
+    };
+  }
   if (frames !== null && frames.length > 0) {
     if (assets.transcriptText !== null) {
       return {
@@ -93,6 +112,73 @@ export function buildKnowledgeRequest(assets: AcquiredAssets, frames: Buffer[] |
     return { input: { text: KNOWLEDGE_PROMPT }, transcriptOverride: null };
   }
   return { input: { text: KNOWLEDGE_PROMPT, files: [path.resolve(filePath)] }, transcriptOverride: null };
+}
+
+async function askModel(req: KnowledgeRequest) {
+  return exponentialBackoff(
+    async () => {
+      const nl = new NeuroLinkClass();
+      const response = await nl.generate({
+        input: req.input,
+        provider: "vertex",
+        model: CONFIG.MODEL,
+        schema: KnowledgeSchema,
+        output: { format: "json" },
+        disableTools: true,
+        maxTokens: 16384,
+        // gemini-3.8-flash latency is bimodal: one call took 177s against the old 180s limit.
+        timeout: "300s",
+      });
+      assertNotTruncated(response, "knowledge");
+      const raw = safeJsonParse(response.content) as Record<string, unknown>;
+      if (raw && typeof raw === "object") {
+        for (const f of ["transcript", "visual_description"]) {
+          if (raw[f] === null || raw[f] === undefined) raw[f] = "";
+          else if (Array.isArray(raw[f])) raw[f] = (raw[f] as string[]).join("\n");
+          else if (typeof raw[f] === "object") raw[f] = JSON.stringify(raw[f]);
+          else if (typeof raw[f] !== "string") raw[f] = String(raw[f] ?? "");
+        }
+        for (const f of ["key_takeaways", "topics", "links_and_resources"]) {
+          if (!Array.isArray(raw[f])) raw[f] = raw[f] ? [raw[f]] : [];
+        }
+        // Takeaways are now structured {timestamp, takeaway}; lift any bare-string
+        // element (legacy / occasional model output) into that shape so it isn't
+        // lost by the object-coercing tolerant parse.
+        if (Array.isArray(raw.key_takeaways)) {
+          raw.key_takeaways = (raw.key_takeaways as unknown[]).map((t) =>
+            typeof t === "string" ? { timestamp: "", takeaway: t } : t,
+          );
+        }
+      }
+      return tolerantOutput(KnowledgeSchema).parse(raw);
+    },
+    CONFIG.MAX_RETRIES,
+    CONFIG.RETRY_BASE_DELAY_MS,
+  );
+}
+
+type Extraction =
+  | { success: true; value: Knowledge; heard: boolean; transcriptOverride: string | null }
+  | { success: false; error: string };
+
+/** One video's knowledge, heard and seen where possible; still pictures alone if the model turns the video down. */
+export async function extractKnowledge(assets: AcquiredAssets, frames: Buffer[] | null): Promise<Extraction> {
+  const video =
+    assets.videoPath !== null && assets.transcriptText === null ? await videoForModel(assets.videoPath) : null;
+  if (video !== null) {
+    const heard = await askModel(buildKnowledgeRequest(assets, frames, video));
+    if (heard.success) return { ...heard, heard: true, transcriptOverride: null };
+    if (!isRejectedInput(heard.error)) return heard;
+    console.warn(`  -> the model turned the video down, using still pictures only: ${heard.error.slice(0, 120)}`);
+  }
+  const req = buildKnowledgeRequest(assets, frames);
+  const seen = await askModel(req);
+  return seen.success ? { ...seen, heard: false, transcriptOverride: req.transcriptOverride } : seen;
+}
+
+/** The request itself was refused (size, format), so the same video will never work. */
+export function isRejectedInput(error: string): boolean {
+  return /INVALID_ARGUMENT|\b400\b|\b413\b|payload size|too large/i.test(error);
 }
 
 export async function runKnowledgeAgent(neurolink: NeuroLink, laneItems?: LaneItem[]): Promise<void> {
@@ -149,23 +235,20 @@ export async function runKnowledgeAgent(neurolink: NeuroLink, laneItems?: LaneIt
           : { videoPath, thumbnailPath: null, transcriptText: null };
     }
 
-    // Extract frames whenever an in-threshold mp4 is present. A thumbnail being set
+    // Extract frames whenever an mp4 is present. A thumbnail being set
     // (the IG lane always provides one) must NOT suppress frame extraction — frames are
     // preferred; the thumbnail is only a fallback when frames are unavailable.
     let frames: Buffer[] | null = null;
     if (resolvedAssets.videoPath !== null) {
       try {
-        const { size } = await fs.stat(resolvedAssets.videoPath);
-        if (size <= CONFIG.VIDEO_SIZE_THRESHOLD_BYTES) {
-          const f = await extractVideoFrames(resolvedAssets.videoPath, 10);
-          frames = f.length > 0 ? f : null;
-          // If frame extraction failed and no thumbnail is set yet, fall back to one.
-          if (frames === null && resolvedAssets.thumbnailPath === null) {
-            resolvedAssets = {
-              ...resolvedAssets,
-              thumbnailPath: (await getThumbnailPath(filename)) ?? resolvedAssets.videoPath,
-            };
-          }
+        const f = await extractVideoFrames(resolvedAssets.videoPath, 10);
+        frames = f.length > 0 ? f : null;
+        // If frame extraction failed and no thumbnail is set yet, fall back to one.
+        if (frames === null && resolvedAssets.thumbnailPath === null) {
+          resolvedAssets = {
+            ...resolvedAssets,
+            thumbnailPath: (await getThumbnailPath(filename)) ?? resolvedAssets.videoPath,
+          };
         }
       } catch {
         frames = null;
@@ -173,57 +256,17 @@ export async function runKnowledgeAgent(neurolink: NeuroLink, laneItems?: LaneIt
     }
 
     console.log(`${logPrefix} Extracting knowledge: ${filename} (category: ${cls.category})`);
-    const req = buildKnowledgeRequest(resolvedAssets, frames);
-
-    const result = await exponentialBackoff(
-      async () => {
-        const nl = new NeuroLinkClass();
-        const response = await nl.generate({
-          input: req.input,
-          provider: "vertex",
-          model: CONFIG.MODEL,
-          schema: KnowledgeSchema,
-          output: { format: "json" },
-          disableTools: true,
-          maxTokens: 16384,
-          // gemini-3.8-flash latency is bimodal: one call took 177s against the old 180s limit.
-          timeout: "300s",
-        });
-        assertNotTruncated(response, "knowledge");
-        const raw = safeJsonParse(response.content) as Record<string, unknown>;
-        if (raw && typeof raw === "object") {
-          for (const f of ["transcript", "visual_description"]) {
-            if (raw[f] === null || raw[f] === undefined) raw[f] = "";
-            else if (Array.isArray(raw[f])) raw[f] = (raw[f] as string[]).join("\n");
-            else if (typeof raw[f] === "object") raw[f] = JSON.stringify(raw[f]);
-            else if (typeof raw[f] !== "string") raw[f] = String(raw[f] ?? "");
-          }
-          for (const f of ["key_takeaways", "topics", "links_and_resources"]) {
-            if (!Array.isArray(raw[f])) raw[f] = raw[f] ? [raw[f]] : [];
-          }
-          // Takeaways are now structured {timestamp, takeaway}; lift any bare-string
-          // element (legacy / occasional model output) into that shape so it isn't
-          // lost by the object-coercing tolerant parse.
-          if (Array.isArray(raw.key_takeaways)) {
-            raw.key_takeaways = (raw.key_takeaways as unknown[]).map((t) =>
-              typeof t === "string" ? { timestamp: "", takeaway: t } : t,
-            );
-          }
-        }
-        return tolerantOutput(KnowledgeSchema).parse(raw);
-      },
-      CONFIG.MAX_RETRIES,
-      CONFIG.RETRY_BASE_DELAY_MS,
-    );
+    const result = await extractKnowledge(resolvedAssets, frames);
 
     if (result.success) {
-      const merged = mergeKnowledge(result.value, existing);
-      if (req.transcriptOverride !== null) merged.transcript = req.transcriptOverride; // authoritative captions
+      const merged = (result.heard ? mergeHeardKnowledge : mergeKnowledge)(result.value, existing);
+      if (result.transcriptOverride !== null) merged.transcript = result.transcriptOverride; // authoritative captions
       const isComplete = isKnowledgeComplete(merged, MIN_VISUAL_CHARS);
       knowledgeBase[filename] = {
         filename,
         category: cls.category ?? "",
         ...merged,
+        ...(result.heard ? { heard: true } : {}),
         ...(isComplete ? {} : { low_content: true }),
       };
       extracted++;

@@ -1,6 +1,6 @@
 // src/__tests__/knowledge-request.test.ts
 import { describe, it, expect } from "vitest";
-import { buildKnowledgeRequest } from "../agents/knowledge.js";
+import { buildKnowledgeRequest, isRejectedInput } from "../agents/knowledge.js";
 import type { AcquiredAssets } from "../types/index.js";
 
 const FRAMES_ONLY_NOTE =
@@ -52,5 +52,31 @@ describe("buildKnowledgeRequest", () => {
     expect(req.input.images).toBeUndefined();
     expect(req.input.files).toBeUndefined();
     expect(req.transcriptOverride).toBeNull();
+  });
+
+  it("video without captions: the video goes first, then the pictures, and the audio note is gone", () => {
+    const a: AcquiredAssets = { videoPath: "/v.mp4", thumbnailPath: "/t.jpg", transcriptText: null };
+    const req = buildKnowledgeRequest(a, frames(10), "data:video/mp4;base64,AA");
+    expect(req.input.images).toEqual(["data:video/mp4;base64,AA", ...frames(10)]);
+    expect(req.input.text).toContain("what is SPOKEN");
+    expect(req.input.text).not.toContain("Audio/speech is not available");
+    expect(req.transcriptOverride).toBeNull();
+    expect(buildKnowledgeRequest(a, null, "data:video/mp4;base64,AA").input.images).toHaveLength(1);
+  });
+
+  it("official captions still win over the video", () => {
+    const a: AcquiredAssets = { videoPath: "/v.mp4", thumbnailPath: null, transcriptText: "Real captions." };
+    const req = buildKnowledgeRequest(a, frames(5), "data:video/mp4;base64,AA");
+    expect(req.input.images).toEqual(frames(5));
+    expect(req.transcriptOverride).toBe("Real captions.");
+  });
+});
+
+describe("isRejectedInput", () => {
+  it("is true only when the request itself was refused", () => {
+    expect(isRejectedInput('{"code":400,"status":"INVALID_ARGUMENT"}')).toBe(true);
+    expect(isRejectedInput("Request payload size exceeds the limit")).toBe(true);
+    for (const e of ["429 RESOURCE_EXHAUSTED", "fetch failed: ETIMEDOUT", "knowledge: output was truncated"])
+      expect(isRejectedInput(e)).toBe(false);
   });
 });
