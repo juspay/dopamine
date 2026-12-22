@@ -69,16 +69,39 @@ export function pickMore<T>(next: unknown, prev: unknown): T[] {
 }
 
 /**
- * Merge an extraction that heard the video over an entry that may only have seen still pictures. The spoken
- * transcript wins even when the old on-screen text was longer, and so do the takeaways drawn from it.
+ * Measured on 64 videos, December 2026: the same video shares over 0.39 of the old words, another one under 0.26.
+ * Hindi written in the other script also falls below; its entry is then replaced by the one just heard, which is right too.
+ */
+const SAME_VIDEO_MIN = 0.33;
+
+const wordsOf = (parts: unknown[]): Set<string> =>
+  new Set(
+    parts
+      .map((p) => (typeof p === "string" ? p : JSON.stringify(p ?? "")))
+      .join("\n")
+      .toLowerCase()
+      .match(/[\p{L}\p{M}\p{N}]{4,}/gu),
+  );
+
+/**
+ * Whether an old entry is about the video that was just heard. Many entries from March 2026 were invented by the
+ * model, or describe another video of the same batch.
+ */
+export function describesSameVideo(next: Knowledge, existing: Partial<Knowledge>): boolean {
+  const old = wordsOf([existing.transcript, existing.key_takeaways]);
+  if (old.size === 0) return true;
+  const fresh = wordsOf([next.transcript, next.visual_description, next.key_takeaways]);
+  return [...old].filter((w) => fresh.has(w)).length / old.size >= SAME_VIDEO_MIN;
+}
+
+/**
+ * Merge an extraction that heard the video over an older entry. An entry about something else is replaced whole.
+ * Otherwise no field regresses, except that the spoken transcript wins over a longer on-screen text.
  */
 export function mergeHeardKnowledge(next: Knowledge, existing: Partial<Knowledge> | undefined): Knowledge {
+  if (existing && asStr(next.visual_description).trim() && !describesSameVideo(next, existing)) return next;
   const merged = mergeKnowledge(next, existing);
-  return {
-    ...merged,
-    transcript: asStr(next.transcript).trim() ? next.transcript : merged.transcript,
-    ...(next.key_takeaways.length >= 3 ? { key_takeaways: next.key_takeaways, topics: next.topics } : {}),
-  };
+  return asStr(next.transcript).trim() ? { ...merged, transcript: next.transcript } : merged;
 }
 
 /**
