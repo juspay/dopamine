@@ -57,4 +57,20 @@ describe("redactSecrets", () => {
       expect(out).not.toContain("p4ssw0rd");
     }
   });
+
+  it("keeps redacting the older token shapes exactly as before the shared list", () => {
+    for (const t of [
+      "_AKIAIOSFODNN7EXAMPLE",
+      "AKIA1234",
+      "xAKIAZZZZ",
+      "xoxb-12-ab",
+      "ghp_a",
+      "github_pat_ab",
+      "AIzaX",
+      "sk-0123456789abcdefg",
+    ]) {
+      expect(redactSecrets(`v=${t}`, { env: {} }), t).toMatch(/^v=[_x]?\[redacted\]$/);
+    }
+    expect(redactSecrets("sk-short", { env: {} })).toBe("sk-short");
+  });
 });

@@ -6,6 +6,7 @@ __pycache__/
 videos/*_saved/
 videos/thumbnails/
 videos/x/
+videos/proposal_reports/
 videos/youtube/
 videos/classified/
 node_modules/

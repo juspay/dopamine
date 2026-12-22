@@ -156,6 +156,8 @@ export const CONFIG = {
     REGISTRY_DIFF: path.resolve("videos", "registry_diff.json"),
     /** Audit log of proposal-agent actions. Env var names only, never values. */
     PROPOSAL_AUDIT: path.resolve("videos", "proposal_audit.jsonl"),
+    /** What the implementer did with each approved proposal. Written only by the implementer. */
+    PROPOSAL_IMPLEMENTATIONS: path.resolve("videos", "proposal_implementations.json"),
     /** The owner-facing notice the proposal job last produced. */
     PROPOSAL_NOTICE: path.resolve("videos", "proposal_notice.json"),
     /** UTC day -> tokens the drain spent that day. Written only by the drain. */
@@ -169,6 +171,8 @@ export const CONFIG = {
     // Outside the working tree on purpose: a clone inside the repo lets git discovery fall back to the repo itself.
     CLONE_DIR: resolveCloneDir(process.env.PROPOSALS_CLONE_DIR),
     KILL_SWITCH: path.resolve(".locks", "proposals.stop"),
+    /** One Markdown file per proposal the implementer could not build. */
+    REPORT_DIR: path.resolve("videos", "proposal_reports"),
     WEEKLY_MIN: 7,
     WEEKLY_MAX: 15,
     MIN_SCORE: 0.5,

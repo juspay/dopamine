@@ -185,6 +185,11 @@ To measure the mapper rather than run it, `npm run eval:judge` and friends score
 it against your labels. They need private corpus data and make paid model calls,
 so they never run in CI — see [docs/eval-harness.md](docs/eval-harness.md).
 
+### Proposals for your repos
+
+The Proposal Agent turns learnings into reviewable change ideas for your repos.
+See [docs/proposals.md](docs/proposals.md).
+
 ### Development mode
 
 ```bash
