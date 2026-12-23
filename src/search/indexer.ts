@@ -345,9 +345,11 @@ function pruneAndUpsert(db: DatabaseSync, records: SearchRecord[]): void {
     const delVideo = db.prepare("DELETE FROM videos WHERE id = ?");
     const delFts = db.prepare("DELETE FROM videos_fts WHERE id = ?");
     const delEmb = db.prepare("DELETE FROM embeddings WHERE video_id = ?");
+    const delMappings = db.prepare("DELETE FROM project_mappings WHERE video_id = ?");
     for (const row of existing) {
       if (!currentIds.has(row.id)) {
         delEmb.run(row.id);
+        delMappings.run(row.id);
         delFts.run(row.id);
         delVideo.run(row.id);
       }

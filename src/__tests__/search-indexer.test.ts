@@ -99,6 +99,18 @@ describe("indexRecords", () => {
     db.close();
   });
 
+  it("prunes a video that is still mapped to a project", async () => {
+    const db = openSearchDb(path.join(tmpDir, "search.db"));
+    const embedder = async (texts: string[]): Promise<number[][]> => texts.map(() => [1, 0, 0]);
+    await indexRecords(db, buildSearchRecords(states), embedder, "test-model");
+    db.exec("INSERT INTO project_mappings (video_id, project, confidence) VALUES ('creator_1', 'Yama', 'high')");
+
+    await indexRecords(db, [], embedder, "test-model");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM videos").get()).toEqual({ n: 0 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM project_mappings").get()).toEqual({ n: 0 });
+    db.close();
+  });
+
   it("rewrites accounts on every run, even when the document hash is unchanged", async () => {
     const db = openSearchDb(path.join(tmpDir, "search.db"));
     const embedder = async (texts: string[]): Promise<number[][]> => texts.map(() => [1, 0, 0]);
