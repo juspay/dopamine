@@ -10,7 +10,7 @@ import { assertNotTruncated } from "../utils/generation.js";
 import { sleep, exponentialBackoff } from "../utils/rate-limit.js";
 import { safeJsonParse } from "../utils/json-repair.js";
 import { getThumbnailPath, extractVideoFrames, videoForModel } from "../utils/video.js";
-import { isKnowledgeComplete, mergeHeardKnowledge, mergeKnowledge } from "./knowledge-merge.js";
+import { isKnowledgeComplete, mergeHeardKnowledge, mergeKnowledge, wordWeights } from "./knowledge-merge.js";
 import type { AcquiredAssets } from "../types/index.js";
 import type { LaneItem } from "../pipeline/lanes.js";
 
@@ -189,6 +189,7 @@ export async function runKnowledgeAgent(neurolink: NeuroLink, laneItems?: LaneIt
   const targetVideos = Object.entries(classifications).filter(([, cls]) => cls.category && !cls.error);
   console.log(`Knowledge extraction: ${targetVideos.length} classified videos`);
 
+  const weight = wordWeights(Object.values(knowledgeBase));
   let extracted = 0,
     skipped = 0,
     errors = 0;
@@ -259,7 +260,9 @@ export async function runKnowledgeAgent(neurolink: NeuroLink, laneItems?: LaneIt
     const result = await extractKnowledge(resolvedAssets, frames);
 
     if (result.success) {
-      const merged = (result.heard ? mergeHeardKnowledge : mergeKnowledge)(result.value, existing);
+      const merged = result.heard
+        ? mergeHeardKnowledge(result.value, existing, weight)
+        : mergeKnowledge(result.value, existing);
       if (result.transcriptOverride !== null) merged.transcript = result.transcriptOverride; // authoritative captions
       const isComplete = isKnowledgeComplete(merged, MIN_VISUAL_CHARS);
       knowledgeBase[filename] = {

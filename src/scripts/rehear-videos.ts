@@ -5,7 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { extractKnowledge, type KnowledgeEntry } from "../agents/knowledge.js";
-import { describesSameVideo, mergeHeardKnowledge } from "../agents/knowledge-merge.js";
+import { describesSameVideo, mergeHeardKnowledge, wordWeights } from "../agents/knowledge-merge.js";
 import { CONFIG } from "../pipeline/config.js";
 import { acquireLock, releaseLock } from "../pipeline/lock.js";
 import { writeJsonAtomic } from "../pipeline/state.js";
@@ -51,12 +51,13 @@ const DERIVED_FIELDS = [
 export function applyHeard(entries: Entries, heard: Heard): { applied: string[]; replaced: string[] } {
   const applied: string[] = [];
   const replaced: string[] = [];
+  const weight = wordWeights(Object.values(entries));
   for (const [id, value] of heard) {
     const existing = entries[id];
     if (!existing || existing.heard) continue;
-    const merged = mergeHeardKnowledge(value, existing);
+    const merged = mergeHeardKnowledge(value, existing, weight);
     const kept = { ...existing } as KnowledgeEntry & Record<string, unknown>;
-    if (merged === value && !describesSameVideo(value, existing)) {
+    if (merged === value && !describesSameVideo(value, existing, weight)) {
       for (const f of DERIVED_FIELDS) delete kept[f];
       replaced.push(id);
     }
