@@ -69,37 +69,52 @@ export function pickMore<T>(next: unknown, prev: unknown): T[] {
 }
 
 /**
- * Measured on 64 videos, December 2026: the same video shares over 0.39 of the old words, another one under 0.26.
- * Hindi written in the other script also falls below; its entry is then replaced by the one just heard, which is right too.
+ * Measured on 274 replaced entries and 30,000 random pairs, December 2026: every entry about the same video scored
+ * above this, 188 of 189 about another one below it, and so did 99% of the random pairs.
  */
-const SAME_VIDEO_MIN = 0.33;
+const SAME_VIDEO_MIN = 0.16;
 
-const wordsOf = (parts: unknown[]): Set<string> =>
+const wordsOf = (k: Partial<Knowledge>): Set<string> =>
   new Set(
-    parts
+    [k.transcript, k.visual_description, k.key_takeaways, k.topics, k.links_and_resources]
       .map((p) => (typeof p === "string" ? p : JSON.stringify(p ?? "")))
       .join("\n")
       .toLowerCase()
       .match(/[\p{L}\p{M}\p{N}]{4,}/gu),
   );
 
+export type WordWeight = (word: string) => number;
+
+/** Words that few entries use say most about which video it is; "video" or "with" say next to nothing. */
+export function wordWeights(entries: Array<Partial<Knowledge>>): WordWeight {
+  const uses = new Map<string, number>();
+  for (const e of entries) for (const w of wordsOf(e)) uses.set(w, (uses.get(w) ?? 0) + 1);
+  return (word) => Math.log(1 + entries.length / (1 + (uses.get(word) ?? 0))) ** 2;
+}
+
 /**
  * Whether an old entry is about the video that was just heard. Many entries from March 2026 were invented by the
- * model, or describe another video of the same batch.
+ * model, or describe another video of the same batch. Measured against the smaller text, because an old entry can be
+ * a long list of on-screen words of which the speaker says only a few.
  */
-export function describesSameVideo(next: Knowledge, existing: Partial<Knowledge>): boolean {
-  const old = wordsOf([existing.transcript, existing.key_takeaways]);
-  if (old.size === 0) return true;
-  const fresh = wordsOf([next.transcript, next.visual_description, next.key_takeaways]);
-  return [...old].filter((w) => fresh.has(w)).length / old.size >= SAME_VIDEO_MIN;
+export function describesSameVideo(next: Knowledge, existing: Partial<Knowledge>, weight: WordWeight): boolean {
+  const total = (words: Iterable<string>): number => [...words].reduce((sum, w) => sum + weight(w), 0);
+  const old = wordsOf(existing);
+  const fresh = wordsOf(next);
+  const smaller = Math.min(total(old), total(fresh));
+  return smaller === 0 || total([...old].filter((w) => fresh.has(w))) / smaller >= SAME_VIDEO_MIN;
 }
 
 /**
  * Merge an extraction that heard the video over an older entry. An entry about something else is replaced whole.
  * Otherwise no field regresses, except that the spoken transcript wins over a longer on-screen text.
  */
-export function mergeHeardKnowledge(next: Knowledge, existing: Partial<Knowledge> | undefined): Knowledge {
-  if (existing && asStr(next.visual_description).trim() && !describesSameVideo(next, existing)) return next;
+export function mergeHeardKnowledge(
+  next: Knowledge,
+  existing: Partial<Knowledge> | undefined,
+  weight: WordWeight,
+): Knowledge {
+  if (existing && asStr(next.visual_description).trim() && !describesSameVideo(next, existing, weight)) return next;
   const merged = mergeKnowledge(next, existing);
   return asStr(next.transcript).trim() ? { ...merged, transcript: next.transcript } : merged;
 }

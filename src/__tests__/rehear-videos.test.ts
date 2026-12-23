@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { KnowledgeEntry } from "../agents/knowledge.js";
-import { describesSameVideo, mergeHeardKnowledge } from "../agents/knowledge-merge.js";
+import { describesSameVideo, mergeHeardKnowledge, wordWeights } from "../agents/knowledge-merge.js";
 import type { Knowledge } from "../schemas/knowledge.js";
 import { applyHeard, forget, toRehear } from "../scripts/rehear-videos.js";
 import { MAX_INLINE_VIDEO_BYTES, videoForModel } from "../utils/video.js";
@@ -27,6 +27,8 @@ const entry = (over: Partial<KnowledgeEntry> = {}): KnowledgeEntry => ({
 
 describe("mergeHeardKnowledge", () => {
   const link = { url: "https://example.com", description: "x", timestamp: "" };
+  const usual = { ...knowledge({ key_takeaways: take(1, "heard") }), links_and_resources: [link] };
+  const weight = wordWeights(Array.from({ length: 50 }, () => usual));
   const spoken = "Vaul is a polished drawer component for React with snap points and nested drawers";
   const seen = "polished drawer component React snap points nested drawers and a longer list of screen words";
 
@@ -37,7 +39,7 @@ describe("mergeHeardKnowledge", () => {
       visual_description: "a longer description",
       links_and_resources: [link],
     });
-    const m = mergeHeardKnowledge(knowledge({ transcript: spoken }), old);
+    const m = mergeHeardKnowledge(knowledge({ transcript: spoken }), old, weight);
     expect(m.transcript).toBe(spoken);
     expect(m.key_takeaways).toHaveLength(5);
     expect(m.topics).toEqual(["old", "older"]);
@@ -53,21 +55,40 @@ describe("mergeHeardKnowledge", () => {
       links_and_resources: [link],
     });
     const next = knowledge({ transcript: "Which is the best floor tile for a terrace area?" });
-    expect(mergeHeardKnowledge(next, old)).toEqual(next);
+    expect(mergeHeardKnowledge(next, old, weight)).toEqual(next);
   });
 
   it("keeps the old entry when the new one is blank, and fills an empty or missing one", () => {
     const old = entry({ transcript: seen });
     const blank = knowledge({ transcript: " ", visual_description: "", key_takeaways: [], topics: [] });
-    expect(mergeHeardKnowledge(blank, old)).toMatchObject({ transcript: seen, topics: ["old", "older"] });
-    expect(mergeHeardKnowledge(knowledge(), undefined)).toEqual(knowledge());
-    expect(mergeHeardKnowledge(knowledge(), { transcript: "", key_takeaways: [] })).toEqual(knowledge());
+    expect(mergeHeardKnowledge(blank, old, weight)).toMatchObject({ transcript: seen, topics: ["old", "older"] });
+    expect(mergeHeardKnowledge(knowledge(), undefined, weight)).toEqual(knowledge());
+    expect(mergeHeardKnowledge(knowledge(), { transcript: "", key_takeaways: [] }, weight)).toEqual(knowledge());
   });
 
   it("compares words in any script", () => {
     const hindi = "टाइल छत गर्मी बेहतर";
-    expect(describesSameVideo(knowledge({ transcript: hindi }), { transcript: hindi })).toBe(true);
-    expect(describesSameVideo(knowledge({ transcript: hindi }), { transcript: "मोबाइल ऐप्लिकेशन बनाना सीखें" })).toBe(
+    expect(describesSameVideo(knowledge({ transcript: hindi }), { transcript: hindi }, weight)).toBe(true);
+    expect(
+      describesSameVideo(knowledge({ transcript: hindi }), { transcript: "मोबाइल ऐप्लिकेशन बनाना सीखें" }, weight),
+    ).toBe(false);
+  });
+});
+
+describe("describesSameVideo", () => {
+  const common = "this video with your from that code open source github";
+  const stored = Array.from({ length: 50 }, (_, i) => ({ transcript: `${common} filler${i}` }));
+  const weight = wordWeights(stored);
+
+  it("knows a video whose old entry is a long list of screen words", () => {
+    const screen = Array.from({ length: 200 }, (_, i) => `readme${i}`).join(" ");
+    const heard = knowledge({ transcript: `${common} huginn zapier agents monitoring` });
+    expect(describesSameVideo(heard, { transcript: `${screen} huginn zapier monitoring` }, weight)).toBe(true);
+  });
+
+  it("is not fooled by words that every entry uses", () => {
+    const heard = knowledge({ transcript: `${common} huginn zapier monitoring agents` });
+    expect(describesSameVideo(heard, { transcript: `${common} snowflake warehouse distinct query` }, weight)).toBe(
       false,
     );
   });
