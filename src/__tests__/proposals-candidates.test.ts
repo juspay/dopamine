@@ -171,6 +171,31 @@ describe("selectCandidates", () => {
   });
 });
 
+describe("a video saved a second time under a rounded id", () => {
+  const exact = "u_3890428129637670275";
+  const rounded = "u_3890428129637670400";
+  const mapped = (confidence: "high" | "low") => [{ project: "a", confidence, reason: "" }];
+  const p = policy({ a: "propose" });
+  const pick = (mappings: MappingSet, ledger: Record<string, LedgerEntry> = {}) =>
+    selectCandidates({ mappings, briefs: noBriefs, ledger, policy: p, now: NOW, limit: 9 }).map((c) => c.learningId);
+
+  it("is asked about once, under the exact id, whatever the order", () => {
+    expect(pick({ [rounded]: mapped("high"), [exact]: mapped("high") })).toEqual([exact]);
+    expect(pick({ [exact]: mapped("high"), [rounded]: mapped("high") })).toEqual([exact]);
+    expect(pick({ [exact]: mapped("low"), [rounded]: mapped("high") })).toEqual([rounded]);
+  });
+
+  it("is not asked about again after an answer for either copy", () => {
+    const mappings: MappingSet = { [exact]: mapped("high"), [rounded]: mapped("high") };
+    for (const id of [exact, rounded]) {
+      const k = proposalKey(id, "a");
+      const ledger = { [k]: entry(k, "not-fit", NOW.toISOString()) };
+      expect(pick(mappings, ledger)).toEqual([]);
+      expect(countBacklog(mappings, ledger, p, NOW)).toEqual({ a: { answered: 1, total: 1 } });
+    }
+  });
+});
+
 describe("countBacklog", () => {
   it("counts total and answered per enrolled project", () => {
     const mappings: MappingSet = {

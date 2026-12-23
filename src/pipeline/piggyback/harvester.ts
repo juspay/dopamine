@@ -20,8 +20,9 @@ import {
   signInCommand,
   suffixedPath,
 } from "../../sources/accounts.js";
-import { type SourceOutcome, loadHealth, recordSourceRun, saveHealth } from "../../sources/health.js";
+import { loadHealth, recordSourceRun, type SourceOutcome, saveHealth } from "../../sources/health.js";
 import type { MetadataEntry } from "../../types/index.js";
+import { keepStoredIds, parseKeepingLongIds } from "../../utils/instagram-id.js";
 import { CONFIG } from "../config.js";
 import { ingestMetadata } from "../ingest.js";
 import { launchChrome, stopChrome, waitForPort } from "./chrome.js";
@@ -142,7 +143,7 @@ export async function harvestAccount(
       try {
         const { body, base64Encoded } = await Network.getResponseBody({ requestId });
         const text = base64Encoded ? Buffer.from(body, "base64").toString("utf8") : body;
-        entries.push(...webResponseToEntries(JSON.parse(text)));
+        entries.push(...webResponseToEntries(parseKeepingLongIds(text) as Parameters<typeof webResponseToEntries>[0]));
       } catch {
         /* body evicted / not JSON — skip */
       }
@@ -150,7 +151,8 @@ export async function harvestAccount(
 
     // dedup within this harvest by pk
     const byPk = new Map(entries.map((e) => [e.pk, e]));
-    const batch = [...byPk.values()].map((e) => ({ ...e, accounts: [ref] }));
+    const onDisk = new Set(await fs.readdir(CONFIG.VIDEOS_DIR).catch(() => []));
+    const batch = keepStoredIds([...byPk.values()], onDisk).map((e) => ({ ...e, accounts: [ref] }));
     console.log(
       `[piggyback] ${ref}: captured ${batch.length} saved item(s) from ${savedRequestIds.length} response(s)`,
     );
