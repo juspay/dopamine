@@ -75,6 +75,20 @@ async function downloadNew(entries: MetadataEntry[], egressAddress: string | nul
   return n;
 }
 
+/** The saved items in Instagram's responses, each once, under the id the video is stored by. */
+export function bodiesToBatch(bodies: string[], onDisk: ReadonlySet<string>, ref: string): MetadataEntry[] {
+  const byPk = new Map<string, MetadataEntry>();
+  for (const body of bodies) {
+    try {
+      const response = parseKeepingLongIds(body) as Parameters<typeof webResponseToEntries>[0];
+      for (const e of webResponseToEntries(response)) byPk.set(e.pk, e);
+    } catch {
+      /* not JSON — skip */
+    }
+  }
+  return keepStoredIds([...byPk.values()], onDisk).map((e) => ({ ...e, accounts: [ref] }));
+}
+
 export type HarvestResult = { ok: true; batch: MetadataEntry[] } | { ok: false; error: string; code?: number };
 
 /** Capture one account's saved feed in its own Chrome profile and write its incoming file. */
@@ -138,21 +152,18 @@ export async function harvestAccount(
       return { ok: false, error, code: 3 };
     }
 
-    const entries: MetadataEntry[] = [];
+    const bodies: string[] = [];
     for (const requestId of savedRequestIds) {
       try {
         const { body, base64Encoded } = await Network.getResponseBody({ requestId });
-        const text = base64Encoded ? Buffer.from(body, "base64").toString("utf8") : body;
-        entries.push(...webResponseToEntries(parseKeepingLongIds(text) as Parameters<typeof webResponseToEntries>[0]));
+        bodies.push(base64Encoded ? Buffer.from(body, "base64").toString("utf8") : body);
       } catch {
-        /* body evicted / not JSON — skip */
+        /* body evicted — skip */
       }
     }
 
-    // dedup within this harvest by pk
-    const byPk = new Map(entries.map((e) => [e.pk, e]));
     const onDisk = new Set(await fs.readdir(CONFIG.VIDEOS_DIR).catch(() => []));
-    const batch = keepStoredIds([...byPk.values()], onDisk).map((e) => ({ ...e, accounts: [ref] }));
+    const batch = bodiesToBatch(bodies, onDisk, ref);
     console.log(
       `[piggyback] ${ref}: captured ${batch.length} saved item(s) from ${savedRequestIds.length} response(s)`,
     );
