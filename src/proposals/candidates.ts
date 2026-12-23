@@ -1,5 +1,6 @@
 import type { Confidence, MappingSet } from "../agents/project-mapper.js";
 import type { ProjectBriefs } from "../schemas/brief.js";
+import { sameVideoKey } from "../utils/instagram-id.js";
 import { levelFor, type Policy } from "./policy.js";
 import { proposalKey } from "./store.js";
 import type { LedgerEntry } from "./types.js";
@@ -20,20 +21,44 @@ function isConfidence(v: unknown): v is Confidence {
 }
 
 /** True when the ledger entry means "do not ask again"; a stale need-info is retried. */
-function isAnswered(entry: LedgerEntry | undefined, now: Date): boolean {
-  if (!entry) return false;
+function isAnswered(entry: LedgerEntry, now: Date): boolean {
   if (entry.verdict !== "need-info") return true;
   const at = Date.parse(entry.answeredAt);
   if (Number.isNaN(at)) return true;
   return now.getTime() - at <= RETRY_AFTER_MS;
 }
 
+/** Proposal keys with an answer that counts. A video and its rounded copy share one key. */
+function answeredKeys(ledger: Record<string, LedgerEntry>, now: Date): Set<string> {
+  const keys = new Set<string>();
+  for (const [key, entry] of Object.entries(ledger)) {
+    const at = key.indexOf("::");
+    if (at >= 0 && isAnswered(entry, now)) keys.add(proposalKey(sameVideoKey(key.slice(0, at)), key.slice(at + 2)));
+  }
+  return keys;
+}
+
+type Pair = { learningId: string; project: string; confidence: Confidence };
+
+const sharedKey = (p: Pair): string => proposalKey(sameVideoKey(p.learningId), p.project);
+
+/** One pair per video: the higher confidence, then the exact id over its rounded copy. */
+function oncePerVideo(pairs: Pair[]): Pair[] {
+  const best = new Map<string, Pair>();
+  for (const p of pairs) {
+    const prev = best.get(sharedKey(p));
+    const better =
+      !prev ||
+      RANK[p.confidence] < RANK[prev.confidence] ||
+      (p.confidence === prev.confidence && prev.learningId === sameVideoKey(prev.learningId));
+    if (better) best.set(sharedKey(p), p);
+  }
+  return [...best.values()];
+}
+
 /** Valid, enrolled (learning, project) pairs, deduped to the highest confidence. */
-function enrolledPairs(
-  mappings: MappingSet,
-  policy: Policy,
-): Array<{ learningId: string; project: string; confidence: Confidence }> {
-  const out: Array<{ learningId: string; project: string; confidence: Confidence }> = [];
+function enrolledPairs(mappings: MappingSet, policy: Policy): Pair[] {
+  const out: Pair[] = [];
   for (const [learningId, list] of Object.entries(mappings)) {
     if (!Array.isArray(list)) continue;
     const best = new Map<string, Confidence>();
@@ -49,7 +74,7 @@ function enrolledPairs(
       out.push({ learningId, project, confidence });
     }
   }
-  return out;
+  return oncePerVideo(out);
 }
 
 function briefLearnings(briefs: ProjectBriefs, project: string): Set<string> {
@@ -86,11 +111,11 @@ export function selectCandidates(i: {
     }
     return set.has(learningId);
   };
+  const answered = answeredKeys(i.ledger, i.now);
   const out: Candidate[] = [];
   for (const p of enrolledPairs(i.mappings, i.policy)) {
-    const key = proposalKey(p.learningId, p.project);
-    if (isAnswered(Object.hasOwn(i.ledger, key) ? i.ledger[key] : undefined, i.now)) continue;
-    out.push({ key, ...p, fromBrief: fromBrief(p.project, p.learningId) });
+    if (answered.has(sharedKey(p))) continue;
+    out.push({ key: proposalKey(p.learningId, p.project), ...p, fromBrief: fromBrief(p.project, p.learningId) });
   }
   out.sort((a, b) => {
     if (a.confidence !== b.confidence) return RANK[a.confidence] - RANK[b.confidence];
@@ -109,11 +134,12 @@ export function countBacklog(
 ): Record<string, { answered: number; total: number }> {
   // No prototype: a project named constructor, __proto__ or toString is an ordinary key.
   const out: Record<string, { answered: number; total: number }> = Object.create(null);
+  const answered = answeredKeys(ledger, now);
   for (const p of enrolledPairs(mappings, policy)) {
-    const row = (out[p.project] ??= { answered: 0, total: 0 });
+    out[p.project] ??= { answered: 0, total: 0 };
+    const row = out[p.project];
     row.total++;
-    const key = proposalKey(p.learningId, p.project);
-    if (isAnswered(Object.hasOwn(ledger, key) ? ledger[key] : undefined, now)) row.answered++;
+    if (answered.has(sharedKey(p))) row.answered++;
   }
   return out;
 }
