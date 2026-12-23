@@ -118,9 +118,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # A dry run still tests that it could push. This job's token is read-only, so it tests against the checkout.
       - name: Validate semantic-release configuration (dry-run)
         run: |
           npx semantic-release --dry-run \
+            --repository-url "file://$GITHUB_WORKSPACE" \
             --plugins "@semantic-release/commit-analyzer" \
             --plugins "@semantic-release/release-notes-generator"
         env:
