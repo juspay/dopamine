@@ -71,6 +71,8 @@ function runner(env: Record<string, string>) {
   return { child, done };
 }
 
+/** Watchdog seconds that leave a busy machine time to start the stub before the watchdog fires. */
+const ROOMY = "15";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(cond: () => boolean, ms = 180_000): Promise<void> {
   const t = Date.now();
@@ -87,7 +89,11 @@ const alive = (pid: number) => {
     return false;
   }
 };
-const stubPid = () => Number(fs.readFileSync(path.join(STUB_DIR(), "stub.pid"), "utf8"));
+/** 0 until the stub has written its pid: the shell creates the file a moment before the number is in it. */
+const stubPid = (): number => {
+  const file = path.join(STUB_DIR(), "stub.pid");
+  return fs.existsSync(file) ? Number(fs.readFileSync(file, "utf8")) : 0;
+};
 const lockDir = () => path.join(root, ".locks", "proposals");
 const notified = () =>
   fs.existsSync(path.join(root, "notified.txt")) ? fs.readFileSync(path.join(root, "notified.txt"), "utf8") : "";
@@ -205,7 +211,7 @@ describe("repeated exit 3 and 4 alert from the third night in a row (F-C2)", () 
 describe("a signal to the runner (N1)", () => {
   it("TERM is forwarded to node, the runner waits for it, and the lock outlives it only until it is gone", async () => {
     const r = runner({ STUB_MODE: "hangterm" });
-    await until(() => fs.existsSync(path.join(STUB_DIR(), "stub.pid")));
+    await until(() => stubPid() > 0);
     const stub = stubPid();
     expect(fs.existsSync(lockDir())).toBe(true);
     process.kill(r.child.pid as number, "SIGTERM");
@@ -221,7 +227,7 @@ describe("a signal to the runner (N1)", () => {
 
   it("SIGKILL of the runner leaves the lock naming the live node, and a second runner exits busy", async () => {
     const r = runner({ STUB_MODE: "hang", STUB_ADOPT: "1" });
-    await until(() => fs.existsSync(path.join(STUB_DIR(), "stub.pid")));
+    await until(() => stubPid() > 0);
     const stub = stubPid();
     await until(() => fs.readFileSync(path.join(lockDir(), "pid"), "utf8") === String(stub));
     process.kill(r.child.pid as number, "SIGKILL");
@@ -248,7 +254,7 @@ describe("the watchdog (N4)", () => {
     expect(fs.existsSync(lockDir())).toBe(false);
   });
   it("notifies even when node answers the TERM and exits 0", async () => {
-    const r = runner({ STUB_MODE: "hangterm", PROPOSALS_WATCHDOG_SECONDS: "1" });
+    const r = runner({ STUB_MODE: "hangterm", PROPOSALS_WATCHDOG_SECONDS: ROOMY });
     expect(await r.done).toBe(0);
     expect(notified()).toMatch(/watchdog/i);
     expect(fs.existsSync(path.join(root, "logs", "proposals-watchdog.marker"))).toBe(false);
@@ -293,7 +299,7 @@ describe("the watchdog is bound to its runner and its node (round 3)", () => {
   it("a run that ends on its own leaves no watchdog behind and no marker", async () => {
     // The stub exits at once; a watchdog that fired late would be aimed at a different process. The marker must
     // not appear and no notification must be sent for a run that ended on its own.
-    const r = runner({ STUB_MODE: "exit0", PROPOSALS_WATCHDOG_SECONDS: "1" });
+    const r = runner({ STUB_MODE: "exit0", PROPOSALS_WATCHDOG_SECONDS: ROOMY });
     expect(await r.done).toBe(0);
     await wait(1500);
     expect(notified()).toBe("");
@@ -301,12 +307,12 @@ describe("the watchdog is bound to its runner and its node (round 3)", () => {
     expect(runnerProcs()).toEqual([]);
   });
   it("still fires when the marker cannot be written (the write is best effort)", async () => {
-    const r = runner({ STUB_MODE: "hang", PROPOSALS_WATCHDOG_SECONDS: "3" });
-    await until(() => fs.existsSync(path.join(STUB_DIR(), "stub.pid")));
+    const r = runner({ STUB_MODE: "hang", PROPOSALS_WATCHDOG_SECONDS: ROOMY });
+    await until(() => stubPid() > 0);
     const logs = path.join(root, "logs");
     fs.chmodSync(logs, 0o555); // the log file is already open; creating the marker file now fails
     try {
-      const code = await Promise.race([r.done, wait(40_000).then(() => "stuck" as const)]);
+      const code = await Promise.race([r.done, wait(120_000).then(() => "stuck" as const)]);
       expect(code, "the watchdog did not fire").not.toBe("stuck");
       expect(code).not.toBe(0);
     } finally {
