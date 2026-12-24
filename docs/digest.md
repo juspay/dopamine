@@ -17,9 +17,14 @@ reaches you instead of waiting in the dashboard.
    `http://localhost:$SHOOTER_LOCAL_PORT/api/notify`, a Shooter-compatible
    notify endpoint) with a bearer token from `DIGEST_PUSH_KEY` or
    `~/.shooter/.env` (`API_KEY=`).
-4. **Roll-forward** — items are marked digested **only after a 2xx response**.
-   If the push service is down, today's items simply appear in tomorrow's
-   digest.
+4. **Roll-forward** — items are marked digested **only after a confirmed
+   delivery**: a 2xx response which, when its JSON body has a `success` field
+   (Shooter's shape), also reports `sent` above 0. Otherwise the items stay
+   queued and the log says why.
+
+Shooter currently pushes only the `permission`, `question`, `idle_input` and
+`intervention` categories. It answers `200` with `dropped: true` for `digest`,
+so the digest does not reach a device until Shooter accepts that category.
 
 ## Bootstrap
 
