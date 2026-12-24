@@ -294,6 +294,22 @@ export function releaseDigestLock(lockPath: string): void {
   }
 }
 
+/**
+ * Shooter answers 200 even when nothing reaches a device (dropped, coalesced,
+ * filtered, no device). Its replies all carry `success`, and only `sent > 0`
+ * means delivered. Endpoints without that field are judged on the status alone.
+ */
+async function undeliveredReason(res: Response): Promise<string | null> {
+  const body: unknown = await res.json().catch(() => null);
+  if (typeof body !== "object" || body === null || !("success" in body)) return null;
+  const reply = body as { dropped?: unknown; coalesced?: unknown; sent?: unknown; reason?: unknown };
+  if (typeof reply.sent === "number" && reply.sent > 0) return null;
+  if (reply.dropped === true) return "push endpoint dropped it (it does not push this category)";
+  if (reply.coalesced === true) return "push endpoint only coalesced it into a status rollup";
+  if (typeof reply.reason === "string") return `push endpoint filtered it: ${reply.reason}`;
+  return "push endpoint sent it to no device";
+}
+
 export async function deliverPush(
   payload: ShooterPayload,
   opts: { url: string; key: string; fetchFn?: typeof fetch },
@@ -307,6 +323,10 @@ export async function deliverPush(
   });
   if (!res.ok) {
     throw new Error(`push endpoint responded ${res.status}`);
+  }
+  const reason = await undeliveredReason(res);
+  if (reason !== null) {
+    throw new Error(reason);
   }
 }
 
@@ -375,7 +395,7 @@ async function composeAndPush(
     await deliverPush(payload, { url: overrides.pushUrl ?? CONFIG.DIGEST_PUSH_URL, key, fetchFn: overrides.fetchFn });
     return digest;
   } catch (err) {
-    console.warn(`  Push delivery failed — items roll into the next digest: ${String(err).slice(0, 150)}`);
+    console.warn(`  Digest not delivered — items roll into the next digest: ${String(err).slice(0, 150)}`);
     return null;
   }
 }
@@ -466,7 +486,7 @@ export async function runDigestAgent(neurolink: NeuroLink | null, overrides: Dig
     const digest = await composeAndPush(neurolink, items, key, now, overrides);
     if (digest === null) return;
 
-    // Sent items are marked ONLY after a successful delivery (roll-forward);
+    // Sent items are marked ONLY after a confirmed delivery (roll-forward);
     // content-less skipped ids are marked alongside so they never resurface.
     await markDigested(statePath, existing, [...items.map((i) => i.id), ...skippedIds], now());
     console.log(`  Digest pushed: ${items.length} learning(s) — "${digest.headline}"`);

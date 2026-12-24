@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type DigestCandidate,
   type DigestState,
@@ -258,6 +258,43 @@ describe("runDigestAgent", () => {
     });
     const state = await loadState<DigestState | null>(statePath(), null);
     expect(state?.digestedIds).not.toContain("a_1");
+  });
+
+  it.each([
+    ["dropped", { dropped: true, success: true }, "dropped"],
+    ["coalesced", { coalesced: true, project: "dopamine", success: true }, "coalesced"],
+    ["filtered", { success: true, message: "Notification filtered (not sent)", reason: "Duplicate" }, "Duplicate"],
+    ["sent to no device", { success: false, sent: 0, failed: 0 }, "no device"],
+  ])("keeps items queued when a 200 response says the push was %s", async (_label, body, why) => {
+    const before = JSON.stringify({ digestedIds: ["b_2", "c_3"], lastDigestAt: "x" });
+    await fs.writeFile(statePath(), before);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await runDigestAgent(null, {
+      dbPath: dbPath(),
+      statePath: statePath(),
+      pushKey: "k",
+      fetchFn: async () => Response.json(body),
+    });
+    const warned = warn.mock.calls.flat().join("\n");
+    const logged = log.mock.calls.flat().join("\n");
+    vi.restoreAllMocks();
+    expect(await fs.readFile(statePath(), "utf8")).toBe(before);
+    expect(warned).toContain("not delivered");
+    expect(warned).toContain(why);
+    expect(logged).not.toContain("Digest pushed");
+  });
+
+  it("marks items digested when the response reports a device received the push", async () => {
+    await fs.writeFile(statePath(), JSON.stringify({ digestedIds: ["b_2", "c_3"], lastDigestAt: "x" }));
+    await runDigestAgent(null, {
+      dbPath: dbPath(),
+      statePath: statePath(),
+      pushKey: "k",
+      fetchFn: async () => Response.json({ success: true, sent: 1, failed: 0 }),
+    });
+    const state = await loadState<DigestState | null>(statePath(), null);
+    expect(state?.digestedIds).toContain("a_1");
   });
 
   it("sends nothing when there are no new items or no key", async () => {
