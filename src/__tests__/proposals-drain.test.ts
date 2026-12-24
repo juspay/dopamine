@@ -10,6 +10,7 @@ import {
   interleaveByProject,
   runDrain,
 } from "../proposals/drain.js";
+import { GroundBusyError } from "../proposals/grounding.js";
 import type { AuditEvent, Policy } from "../proposals/policy.js";
 import { fitFromConfidence, scoreProposal, valueFromGrounding, weekKey } from "../proposals/scoring.js";
 import { proposalKey } from "../proposals/store.js";
@@ -826,6 +827,27 @@ describe("timeout and tokens (I3, I4)", () => {
       expect.stringMatching(/^timed out/),
       expect.stringMatching(/^timed out/),
     ]);
+  });
+
+  it("a stuck earlier call stops the run, and the candidates it blocked are not recorded", async () => {
+    let n = 0;
+    const h = harness(
+      [
+        ["v1", "a", "high"],
+        ["v2", "a", "high"],
+        ["v3", "a", "high"],
+      ],
+      {
+        ground: async () => {
+          if (n++ === 0) return { status: "timeout", reason: "timed out" };
+          throw new GroundBusyError();
+        },
+      },
+    );
+    const s = await runDrain(h.deps);
+    expect(s).toMatchObject({ stoppedBy: "timeout", answered: 1 });
+    expect(h.groundCalls).toHaveLength(2);
+    expect(Object.values(h.ledger.value).map((e) => e.note)).toEqual([expect.stringMatching(/^timed out/)]);
   });
 
   it("a timeout between answered candidates does not stop the run", async () => {

@@ -4,7 +4,7 @@ import { CONFIG } from "../pipeline/config.js";
 import type { BriefAction, ProjectBriefs } from "../schemas/brief.js";
 import { type Candidate, countBacklog, selectCandidates } from "./candidates.js";
 import type { EvidenceGrade } from "./evidence.js";
-import { type GroundingOutcome, isHiddenChar, type LearningText } from "./grounding.js";
+import { GroundBusyError, type GroundingOutcome, isHiddenChar, type LearningText } from "./grounding.js";
 import { type AuditEvent, levelFor, type Policy } from "./policy.js";
 import { redactSecrets } from "./redact.js";
 import { fitFromConfidence, scoreProposal, selectForWeek, valueFromGrounding, weekKey } from "./scoring.js";
@@ -390,6 +390,15 @@ export async function runDrain(d: DrainDeps): Promise<DrainSummary> {
       outcome = await d.ground(c);
     } catch (e) {
       thrown = e;
+    }
+
+    // The candidate was never asked, so nothing is recorded, and every later one would be refused the same way.
+    if (thrown instanceof GroundBusyError) {
+      d.log(
+        `[${attempted}/${planned}] ${c.project} ${short(c.learningId)}: an earlier call is still stuck, stopping the run`,
+      );
+      summary.stoppedBy = "timeout";
+      break;
     }
 
     const rawTokens = outcome?.tokens ?? (thrown instanceof DrainCallError ? thrown.tokens : 0);

@@ -39,6 +39,7 @@ function makeRepo(): void {
   marker = `MARK${process.pid}x${Date.now()}`;
   fs.mkdirSync(path.join(root, "scripts"));
   fs.copyFileSync(path.join(REAL, "lock.sh"), path.join(root, "scripts", "lock.sh"));
+  fs.copyFileSync(path.join(REAL, "google-key.sh"), path.join(root, "scripts", "google-key.sh"));
   fs.writeFileSync(
     path.join(root, "scripts", "notify-failure.sh"),
     '#!/bin/bash\nprintf "%s\\n" "${1:-}" >> "$(dirname "$0")/../notified.txt"\n',
@@ -64,7 +65,7 @@ function runner(env: Record<string, string>) {
   const child = spawn("bash", [path.join(root, "scripts", "run-proposals.sh")], {
     cwd: root,
     stdio: "ignore",
-    env: { ...process.env, STUB_DIR: STUB_DIR(), ...env },
+    env: { ...process.env, GOOGLE_APPLICATION_CREDENTIALS: "", STUB_DIR: STUB_DIR(), ...env },
   });
   procs.push(child);
   const done = new Promise<number | null>((res) => child.on("close", (code, sig) => res(code ?? (sig ? 128 : null))));
@@ -163,6 +164,16 @@ describe("exit codes", () => {
     const r = runner({ STUB_MODE: "exit7" });
     expect(await r.done).toBe(7);
     expect(notified()).toContain("rc=7");
+  });
+});
+
+describe("unreadable Google key", () => {
+  it("does not start the drain, alerts and frees the lock", async () => {
+    const r = runner({ STUB_MODE: "exit0", GOOGLE_APPLICATION_CREDENTIALS: path.join(root, "missing.json") });
+    expect(await r.done).toBe(5);
+    expect(stubPid()).toBe(0);
+    expect(notified()).toContain("Google key file cannot be read");
+    expect(fs.existsSync(lockDir())).toBe(false);
   });
 });
 

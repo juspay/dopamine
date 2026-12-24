@@ -66,6 +66,13 @@ echo 0 > "$SKIPS"
 # own parent and the directory is exactly this repo's .locks/proposals; it then records ITS OWN pid as the owner.
 export PROPOSALS_LOCK_DIR="$LOCKDIR"
 
+. "$DIR/scripts/google-key.sh"
+if ! google_key_readable "$NODE_BIN"; then
+  echo "Not started: $GOOGLE_KEY_HELP"
+  bash "$DIR/scripts/notify-failure.sh" "Proposal drain not started: $GOOGLE_KEY_HELP" || true
+  exit 5
+fi
+
 # Seconds before the watchdog stops a hung node (default 5 hours); a non-numeric override is ignored.
 WATCHDOG="${PROPOSALS_WATCHDOG_SECONDS:-18000}"
 case "$WATCHDOG" in ''|*[!0-9]*) WATCHDOG=18000 ;; esac

@@ -564,6 +564,14 @@ export type GroundNeuroLink = Pick<NeuroLink, "registerTool" | "unregisterTool" 
 
 const inFlight = new WeakSet<object>();
 
+/** An earlier call still holds the instance (it ignored its abort), so this candidate was never looked at. */
+export class GroundBusyError extends Error {
+  constructor() {
+    super("grounding is already running on this NeuroLink instance");
+    this.name = "GroundBusyError";
+  }
+}
+
 /**
  * Production wrapper. The drain job (Task 12) must build a DEDICATED NeuroLink instance for grounding, with
  * `tools: {include: [...the three dopamine_* names], disableBuiltinTools: true}` and no MCP servers attached.
@@ -578,7 +586,7 @@ const inFlight = new WeakSet<object>();
  */
 export function createVertexGroundGenerate(neurolink: GroundNeuroLink): GroundGenerate {
   return async (prompt, tools, signal) => {
-    if (inFlight.has(neurolink)) throw new Error("grounding is already running on this NeuroLink instance");
+    if (inFlight.has(neurolink)) throw new GroundBusyError();
     inFlight.add(neurolink);
     try {
       for (const a of toolAdapters(tools)) {

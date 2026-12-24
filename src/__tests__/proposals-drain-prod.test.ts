@@ -20,7 +20,7 @@ import {
   startGate,
   wrapGround,
 } from "../proposals/drain-prod.js";
-import { createVertexGroundGenerate } from "../proposals/grounding.js";
+import { createVertexGroundGenerate, GroundBusyError } from "../proposals/grounding.js";
 import { openSearchDb } from "../search/db.js";
 
 const cand: Candidate = { key: "v1::a", learningId: "v1", project: "a", confidence: "high", fromBrief: false };
@@ -162,6 +162,17 @@ describe("wrapGround", () => {
       .getActiveResourcesInfo()
       .filter((r) => r === "Timeout").length;
     expect(after).toBeLessThanOrEqual(before);
+  });
+  it("a call refused because a timed-out one is still stuck keeps its own error type", async () => {
+    const nl = {
+      registerTool: () => undefined,
+      unregisterTool: () => undefined,
+      generate: () => new Promise(() => undefined),
+    };
+    const gen = createVertexGroundGenerate(nl as never);
+    const g = wrapGround((_c, signal) => gen("p", {} as never, signal).then(() => accepted), { tokens: 0 }, 20);
+    expect(await g(cand)).toMatchObject({ status: "timeout" });
+    await expect(g(cand)).rejects.toBeInstanceOf(GroundBusyError);
   });
   it("after a timeout the grounding in-flight guard is clear and the next call works", async () => {
     let calls = 0;
