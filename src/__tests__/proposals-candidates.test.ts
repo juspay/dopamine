@@ -196,6 +196,49 @@ describe("a video saved a second time under a rounded id", () => {
   });
 });
 
+describe("one video saved under two usernames", () => {
+  const first = "alpha_3890428129637670275";
+  const second = "beta_3890428129637670275";
+  const rounded = "beta_3890428129637670400";
+  const mapped = (confidence: "high" | "low", project = "a") => [{ project, confidence, reason: "" }];
+  const p = policy({ a: "propose", b: "propose" });
+  const pick = (mappings: MappingSet, ledger: Record<string, LedgerEntry> = {}) =>
+    selectCandidates({ mappings, briefs: noBriefs, ledger, policy: p, now: NOW, limit: 9 }).map((c) => c.learningId);
+
+  it("is one candidate per project, the same one whatever the order", () => {
+    expect(pick({ [second]: mapped("high"), [first]: mapped("high") })).toEqual([first]);
+    expect(pick({ [first]: mapped("high"), [second]: mapped("high") })).toEqual([first]);
+    expect(pick({ [first]: mapped("low"), [second]: mapped("high") })).toEqual([second]);
+    expect(pick({ [first]: mapped("high"), [second]: mapped("high", "b") })).toEqual([first, second]);
+    expect(countBacklog({ [first]: mapped("high"), [second]: mapped("high") }, {}, p, NOW)).toEqual({
+      a: { answered: 0, total: 1 },
+    });
+  });
+
+  it("prefers the exact id over another username's rounded copy", () => {
+    expect(pick({ [rounded]: mapped("high"), [first]: mapped("high") })).toEqual([first]);
+    expect(pick({ [first]: mapped("high"), [rounded]: mapped("high") })).toEqual([first]);
+  });
+
+  it("counts an answer for one username as an answer for the other", () => {
+    const mappings: MappingSet = { [first]: mapped("high"), [second]: mapped("high") };
+    for (const id of [first, second, rounded]) {
+      const k = proposalKey(id, "a");
+      const ledger = { [k]: entry(k, "not-fit", NOW.toISOString()) };
+      expect(pick(mappings, ledger)).toEqual([]);
+      expect(countBacklog(mappings, ledger, p, NOW)).toEqual({ a: { answered: 1, total: 1 } });
+    }
+  });
+
+  it("keeps different media ids apart", () => {
+    const other = "beta_3890428129637680275";
+    const k = proposalKey(first, "a");
+    const mappings: MappingSet = { [first]: mapped("high"), [other]: mapped("high") };
+    expect(pick(mappings)).toEqual([first, other]);
+    expect(pick(mappings, { [k]: entry(k, "not-fit", NOW.toISOString()) })).toEqual([other]);
+  });
+});
+
 describe("countBacklog", () => {
   it("counts total and answered per enrolled project", () => {
     const mappings: MappingSet = {

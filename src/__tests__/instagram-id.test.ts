@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { webResponseToEntries } from "../pipeline/piggyback/map-web-media.js";
-import { keepStoredIds, parseKeepingLongIds, roundedPk, sameVideoKey } from "../utils/instagram-id.js";
+import { keepStoredIds, mediaKey, parseKeepingLongIds, roundedPk, sameVideoKey } from "../utils/instagram-id.js";
 
 const EXACT = "3890428129637670275";
 const ROUNDED = "3890428129637670400";
@@ -31,6 +31,28 @@ describe("sameVideoKey", () => {
     expect(new Set(ids.map(sameVideoKey)).size).toBe(ids.length);
     const tweets = ["x_2012993648601346750", "x_2012993648601346751"];
     expect(new Set(tweets.map(sameVideoKey)).size).toBe(2);
+  });
+});
+
+describe("mediaKey", () => {
+  it("is the same for one media id under two usernames, exact or rounded", () => {
+    const keys = [`a_${EXACT}`, `b.c_d_${EXACT}`, `b_${ROUNDED}`, `b_${EXACT}.mp4`].map(mediaKey);
+    expect(new Set(keys).size).toBe(1);
+  });
+
+  it("keeps other media ids, sources and shorter numbers apart", () => {
+    const ids = [
+      `a_${EXACT}`,
+      "b_3890428129637680275",
+      "youtube_scGMpiAszSg",
+      `x_${EXACT}`,
+      "x_3890428129637670276",
+      "a_1234567890123456",
+      "b_1234567890123456",
+      "a_123456789012345678901",
+      "b_123456789012345678901",
+    ];
+    expect(new Set(ids.map(mediaKey)).size).toBe(ids.length);
   });
 });
 

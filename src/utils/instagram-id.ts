@@ -25,6 +25,17 @@ export function sameVideoKey(id: string): string {
   return m ? `${m[1]}_${roundedPk(m[2])}` : id;
 }
 
+const MEDIA_ID = /^(?!x_\d+$).*_(\d{17,20})(?:\.mp4)?$/s;
+
+/**
+ * One key for an Instagram media id whatever account name it was saved under: a collaboration post is saved once
+ * per author. Stored names keep the username; this is only for asking whether two of them are one video.
+ */
+export function mediaKey(id: string): string {
+  const m = MEDIA_ID.exec(id);
+  return m ? `ig_${roundedPk(m[1])}` : sameVideoKey(id);
+}
+
 /**
  * Keeps the rounded id for a video saved only under that name, so it is not downloaded and studied a second time.
  */
