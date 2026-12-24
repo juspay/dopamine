@@ -1,6 +1,6 @@
 import type { Confidence, MappingSet } from "../agents/project-mapper.js";
 import type { ProjectBriefs } from "../schemas/brief.js";
-import { sameVideoKey } from "../utils/instagram-id.js";
+import { mediaKey, sameVideoKey } from "../utils/instagram-id.js";
 import { levelFor, type Policy } from "./policy.js";
 import { proposalKey } from "./store.js";
 import type { LedgerEntry } from "./types.js";
@@ -28,30 +28,35 @@ function isAnswered(entry: LedgerEntry, now: Date): boolean {
   return now.getTime() - at <= RETRY_AFTER_MS;
 }
 
-/** Proposal keys with an answer that counts. A video and its rounded copy share one key. */
+/** Proposal keys with an answer that counts. Every saved copy of a video shares one key. */
 function answeredKeys(ledger: Record<string, LedgerEntry>, now: Date): Set<string> {
   const keys = new Set<string>();
   for (const [key, entry] of Object.entries(ledger)) {
     const at = key.indexOf("::");
-    if (at >= 0 && isAnswered(entry, now)) keys.add(proposalKey(sameVideoKey(key.slice(0, at)), key.slice(at + 2)));
+    if (at >= 0 && isAnswered(entry, now)) keys.add(proposalKey(mediaKey(key.slice(0, at)), key.slice(at + 2)));
   }
   return keys;
 }
 
 type Pair = { learningId: string; project: string; confidence: Confidence };
 
-const sharedKey = (p: Pair): string => proposalKey(sameVideoKey(p.learningId), p.project);
+const sharedKey = (p: Pair): string => proposalKey(mediaKey(p.learningId), p.project);
 
-/** One pair per video: the higher confidence, then the exact id over its rounded copy. */
+const isRoundedCopy = (id: string): boolean => id === sameVideoKey(id);
+
+function isBetter(a: Pair, b: Pair): boolean {
+  if (a.confidence !== b.confidence) return RANK[a.confidence] < RANK[b.confidence];
+  const rounded = isRoundedCopy(a.learningId);
+  if (rounded !== isRoundedCopy(b.learningId)) return !rounded;
+  return a.learningId < b.learningId;
+}
+
+/** One pair per video: the higher confidence, then an exact id over a rounded one, then the first id by name. */
 function oncePerVideo(pairs: Pair[]): Pair[] {
   const best = new Map<string, Pair>();
   for (const p of pairs) {
     const prev = best.get(sharedKey(p));
-    const better =
-      !prev ||
-      RANK[p.confidence] < RANK[prev.confidence] ||
-      (p.confidence === prev.confidence && prev.learningId === sameVideoKey(prev.learningId));
-    if (better) best.set(sharedKey(p), p);
+    if (!prev || isBetter(p, prev)) best.set(sharedKey(p), p);
   }
   return [...best.values()];
 }
