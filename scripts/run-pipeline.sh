@@ -64,6 +64,13 @@ _alert_on_signal() {
 trap '_alert_on_signal 130' INT
 trap '_alert_on_signal 143' TERM
 
+. "$DIR/scripts/google-key.sh"
+if ! google_key_readable "$NODE_BIN"; then
+  echo "Not started: $GOOGLE_KEY_HELP"
+  bash "$DIR/scripts/notify-failure.sh" "Pipeline not started: $GOOGLE_KEY_HELP" || true
+  exit 5
+fi
+
 rc=0
 "$NODE_BIN" dist/pipeline/runner.js || rc=$?
 if [ "$rc" -ne 0 ]; then

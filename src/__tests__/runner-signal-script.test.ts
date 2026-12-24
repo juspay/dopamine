@@ -50,6 +50,7 @@ function makeRepo(script: string, node: string): string {
   fs.mkdirSync(path.join(root, "logs"));
   fs.mkdirSync(path.join(root, "stubdir"));
   fs.copyFileSync(path.join(REAL, "lock.sh"), path.join(root, "scripts", "lock.sh"));
+  fs.copyFileSync(path.join(REAL, "google-key.sh"), path.join(root, "scripts", "google-key.sh"));
   fs.writeFileSync(
     path.join(root, "scripts", "notify-failure.sh"),
     '#!/bin/bash\nprintf "%s\\n" "${1:-}" >> "$(dirname "$0")/../notified.txt"\n',
@@ -67,12 +68,18 @@ function makeRepo(script: string, node: string): string {
   return root;
 }
 
-function run(root: string, script: string, mode: string) {
+function run(root: string, script: string, mode: string, env: Record<string, string> = {}) {
   const child = spawn("bash", [path.join(root, "scripts", script)], {
     cwd: root,
     stdio: "ignore",
     detached: true,
-    env: { ...process.env, STUB_DIR: path.join(root, "stubdir"), STUB_MODE: mode },
+    env: {
+      ...process.env,
+      GOOGLE_APPLICATION_CREDENTIALS: "",
+      STUB_DIR: path.join(root, "stubdir"),
+      STUB_MODE: mode,
+      ...env,
+    },
   });
   children.push(child);
   const done = new Promise<number | null>((res) => child.on("close", (code) => res(code)));
@@ -122,5 +129,18 @@ describe.each(RUNNERS)("$script: a signal still raises the failure alert (F-C1)"
     const r = run(root, script, "exit0");
     expect(await r.done).toBe(0);
     expect(notified(root)).toBe("");
+  });
+});
+
+describe("run-pipeline.sh: unreadable Google key", () => {
+  it("does not start the pipeline, alerts and frees the lock", async () => {
+    const root = makeRepo("run-pipeline.sh", "dist/pipeline/runner.js");
+    const r = run(root, "run-pipeline.sh", "exit0", {
+      GOOGLE_APPLICATION_CREDENTIALS: path.join(root, "missing.json"),
+    });
+    expect(await r.done).toBe(5);
+    expect(fs.existsSync(path.join(root, "stubdir", "stub.pid"))).toBe(false);
+    expect(notified(root)).toContain("Google key file cannot be read");
+    expect(fs.existsSync(path.join(root, ".locks", "pipeline"))).toBe(false);
   });
 });

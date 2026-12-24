@@ -12,7 +12,7 @@ import { hasSearchSchema, openSearchDb } from "../search/db.js";
 import { safeJsonParse } from "../utils/json-repair.js";
 import type { Candidate } from "./candidates.js";
 import { DrainCallError, type DrainLearning, type DrainOutcome, type StoppedBy } from "./drain.js";
-import type { GroundingOutcome, GroundNeuroLink } from "./grounding.js";
+import { GroundBusyError, type GroundingOutcome, type GroundNeuroLink } from "./grounding.js";
 import { redactSecrets } from "./redact.js";
 import { isPolicyRefusal } from "./registry.js";
 import { firstIssue } from "./zod-issue.js";
@@ -210,6 +210,7 @@ export function wrapGround(
       return { ...r, tokens: tally.tokens };
     } catch (e) {
       if (timedOut) return timeoutOutcome();
+      if (e instanceof GroundBusyError) throw e;
       const msg = e instanceof Error ? e.message : String(e);
       if (e instanceof GenerateError && isPolicyRefusal(msg)) {
         return {
