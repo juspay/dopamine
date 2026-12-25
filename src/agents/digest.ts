@@ -17,6 +17,9 @@ import { exponentialBackoff } from "../utils/rate-limit.js";
 const HEADLINE_MAX = 80;
 const LINE_MAX = 110;
 const PUSH_TIMEOUT_MS = 10_000;
+// The notify endpoint cuts an alert body that would take the push past APNs'
+// 4 KB cap, so a line past this budget would be marked sent yet never shown.
+const MESSAGE_MAX_BYTES = 3000;
 
 export interface DigestCandidate {
   id: string;
@@ -178,13 +181,33 @@ export interface ShooterPayload {
   [key: string]: unknown;
 }
 
+function pushMessage(lines: string[], items: DigestCandidate[]): string {
+  return lines.map((line, i) => `${i + 1}. ${line}\n${items[i]?.sourceUrl ?? ""}`.trimEnd()).join("\n");
+}
+
+/**
+ * Keeps the longest leading run of items whose message fits the push. The
+ * dropped tail stays undigested and leads the next run. One item always goes.
+ */
+export function fitToPushBudget(
+  digest: Digest,
+  items: DigestCandidate[],
+  maxBytes: number = MESSAGE_MAX_BYTES,
+): { digest: Digest; items: DigestCandidate[] } {
+  let count = Math.min(digest.lines.length, items.length);
+  while (count > 1 && Buffer.byteLength(pushMessage(digest.lines.slice(0, count), items), "utf8") > maxBytes) {
+    count--;
+  }
+  return { digest: { ...digest, lines: digest.lines.slice(0, count) }, items: items.slice(0, count) };
+}
+
 export function buildPushPayload(
   digest: Digest,
   items: DigestCandidate[],
   now: string,
   requestId: string,
 ): ShooterPayload {
-  const message = digest.lines.map((line, i) => `${i + 1}. ${line}\n${items[i]?.sourceUrl ?? ""}`.trimEnd()).join("\n");
+  const message = pushMessage(digest.lines, items);
   return {
     title: `Dopamine — ${items.length} new learning${items.length === 1 ? "" : "s"}`,
     subtitle: digest.headline,
@@ -337,6 +360,7 @@ export interface DigestOverrides {
   pushUrl?: string;
   pushKey?: string;
   topN?: number;
+  maxMessageBytes?: number;
   generate?: GenerateFn;
   fetchFn?: typeof fetch;
   now?: () => string;
@@ -358,8 +382,7 @@ function neurolinkGenerate(neurolink: NeuroLink): GenerateFn {
           // on a 10-item digest: at 1024, 3 of 4 responses were truncated
           // mid-string and lost outright — DigestSchema.parse throws, every
           // retry hits the same ceiling, and the digest is dropped rather than
-          // merely shortened. At 4096, 4 of 4 returned complete. The default
-          // top-N of 5 fits in 1024 today; this is the headroom for raising it.
+          // merely shortened. At 4096, 4 of 4 returned complete.
           maxTokens: 4096,
           timeout: "120s",
         });
@@ -387,13 +410,14 @@ async function composeAndPush(
   key: string,
   now: () => string,
   overrides: DigestOverrides,
-): Promise<Digest | null> {
+): Promise<{ digest: Digest; items: DigestCandidate[] } | null> {
   const generate = overrides.generate ?? (neurolink ? neurolinkGenerate(neurolink) : null);
-  const digest = generate ? await composeDigest(generate, items) : fallbackDigest(items);
-  const payload = buildPushPayload(digest, items, now(), Math.random().toString(36).slice(2, 15));
+  const composed = generate ? await composeDigest(generate, items) : fallbackDigest(items);
+  const sent = fitToPushBudget(composed, items, overrides.maxMessageBytes);
+  const payload = buildPushPayload(sent.digest, sent.items, now(), Math.random().toString(36).slice(2, 15));
   try {
     await deliverPush(payload, { url: overrides.pushUrl ?? CONFIG.DIGEST_PUSH_URL, key, fetchFn: overrides.fetchFn });
-    return digest;
+    return sent;
   } catch (err) {
     console.warn(`  Digest not delivered — items roll into the next digest: ${String(err).slice(0, 150)}`);
     return null;
@@ -483,13 +507,16 @@ export async function runDigestAgent(neurolink: NeuroLink | null, overrides: Dig
       return;
     }
 
-    const digest = await composeAndPush(neurolink, items, key, now, overrides);
-    if (digest === null) return;
+    const sent = await composeAndPush(neurolink, items, key, now, overrides);
+    if (sent === null) return;
 
     // Sent items are marked ONLY after a confirmed delivery (roll-forward);
     // content-less skipped ids are marked alongside so they never resurface.
-    await markDigested(statePath, existing, [...items.map((i) => i.id), ...skippedIds], now());
-    console.log(`  Digest pushed: ${items.length} learning(s) — "${digest.headline}"`);
+    await markDigested(statePath, existing, [...sent.items.map((i) => i.id), ...skippedIds], now());
+    console.log(`  Digest pushed: ${sent.items.length} learning(s) — "${sent.digest.headline}"`);
+    if (sent.items.length < items.length) {
+      console.log(`  ${items.length - sent.items.length} learning(s) did not fit this push — they lead the next one.`);
+    }
   } finally {
     db.close();
     releaseDigestLock(lockPath);
