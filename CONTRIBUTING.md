@@ -283,6 +283,10 @@ npx vitest --ui    # Interactive UI
 npx vitest --coverage  # Coverage report
 ```
 
+Every test file runs with `HOME` pointed at a new temporary folder (`src/__tests__/setup/temp-home.ts`), so a test
+that needs a git identity or a config file must provide it itself. A child process started with a replaced
+environment must be given `HOME` too, or it falls back to the real one.
+
 ### Manual Verification Checklist
 
 Before submitting a PR:
