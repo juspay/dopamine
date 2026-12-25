@@ -8,7 +8,9 @@ reaches you instead of waiting in the dashboard.
 
 1. **Select** — videos in `videos/search.db` not yet digested (tracked in
    `videos/digest_state.json`), ranked by verification × implementability ×
-   usefulness. Top `DIGEST_TOP_N` (default 5). Zero new videos → **no push**.
+   usefulness. Top `DIGEST_TOP_N` (default 15). Zero new videos → **no push**.
+   A push holds about 3 KB of text. Items that do not fit are left out of that
+   push, stay queued and lead the next one.
 2. **Compose** — one Gemini call writes a headline plus one punchy line per
    item. If the model call fails, a mechanical fallback (title + first
    takeaway) is used — the digest never dies from an LLM hiccup. Reel URLs are
@@ -22,9 +24,9 @@ reaches you instead of waiting in the dashboard.
    (Shooter's shape), also reports `sent` above 0. Otherwise the items stay
    queued and the log says why.
 
-Shooter currently pushes only the `permission`, `question`, `idle_input` and
-`intervention` categories. It answers `200` with `dropped: true` for `digest`,
-so the digest does not reach a device until Shooter accepts that category.
+Shooter pushes the `digest` category from 1.36.1. An older Shooter answers
+`200` with `dropped: true`, which counts as not delivered, so the items stay
+queued.
 
 ## Bootstrap
 
@@ -42,7 +44,7 @@ npm run build && npm run digest
 
 | Env | Default | Purpose |
 |---|---|---|
-| `DIGEST_TOP_N` | `5` | Max learnings per push |
+| `DIGEST_TOP_N` | `15` | Max learnings per push |
 | `DIGEST_PUSH_URL` | `http://localhost:54006/api/notify` | Notify endpoint (respects `SHOOTER_LOCAL_PORT`) |
 | `DIGEST_PUSH_KEY` | — | Bearer token; falls back to `API_KEY` in `~/.shooter/.env` |
 

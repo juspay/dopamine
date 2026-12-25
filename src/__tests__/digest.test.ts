@@ -9,6 +9,7 @@ import {
   buildPushPayload,
   composeDigest,
   fallbackDigest,
+  fitToPushBudget,
   parseDigestState,
   rankScore,
   resolvePushKey,
@@ -169,6 +170,33 @@ describe("buildPushPayload", () => {
   });
 });
 
+describe("fitToPushBudget", () => {
+  const fifteen = Array.from({ length: 15 }, (_, i) => candidate({ id: `v_${i}`, sourceUrl: `https://reel/${i}` }));
+  const linesOf = (text: string) => fifteen.map(() => text);
+
+  it("keeps all fifteen ordinary items", () => {
+    const fit = fitToPushBudget({ headline: "h", lines: linesOf("a".repeat(110)) }, fifteen);
+    expect(fit.items).toHaveLength(15);
+    expect(fit.digest.lines).toHaveLength(15);
+  });
+
+  it("drops the tail, in order, when the text is too many bytes", () => {
+    const fit = fitToPushBudget({ headline: "h", lines: linesOf("語".repeat(110)) }, fifteen);
+    expect(fit.items.length).toBeGreaterThan(0);
+    expect(fit.items.length).toBeLessThan(15);
+    expect(fit.items).toEqual(fifteen.slice(0, fit.items.length));
+    expect(fit.digest.lines).toHaveLength(fit.items.length);
+    const message = buildPushPayload(fit.digest, fit.items, "now", "r").message;
+    expect(Buffer.byteLength(message, "utf8")).toBeLessThanOrEqual(3000);
+  });
+
+  it("always sends one item, however small the budget", () => {
+    const fit = fitToPushBudget({ headline: "h", lines: linesOf("long line") }, fifteen, 1);
+    expect(fit.items).toEqual([fifteen[0]]);
+    expect(fit.digest.lines).toEqual(["long line"]);
+  });
+});
+
 describe("resolvePushKey", () => {
   it("prefers the env var, falls back to the shooter env file, else empty", () => {
     expect(resolvePushKey({ DIGEST_PUSH_KEY: "envkey" })).toBe("envkey");
@@ -246,6 +274,25 @@ describe("runDigestAgent", () => {
     expect(state?.digestedIds).toContain("a_1");
     // content-less d_4 marked alongside, without being sent
     expect(state?.digestedIds).toContain("d_4");
+  });
+
+  it("leaves items that did not fit the push undigested", async () => {
+    await fs.writeFile(statePath(), JSON.stringify({ digestedIds: [], lastDigestAt: "x" }));
+    const titles: string[] = [];
+    await runDigestAgent(null, {
+      dbPath: dbPath(),
+      statePath: statePath(),
+      pushKey: "k",
+      maxMessageBytes: 1,
+      fetchFn: async (_url, init) => {
+        titles.push(JSON.parse(String(init?.body)).title);
+        return new Response("ok", { status: 200 });
+      },
+      pushUrl: "http://test/notify",
+    });
+    expect(titles).toEqual(["Dopamine — 1 new learning"]);
+    const state = await loadState<DigestState | null>(statePath(), null);
+    expect(state?.digestedIds.sort()).toEqual(["a_1", "d_4"]);
   });
 
   it("rolls forward (state untouched) when delivery fails", async () => {

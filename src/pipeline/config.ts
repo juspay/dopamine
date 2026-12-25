@@ -217,7 +217,7 @@ export const CONFIG = {
   EMBEDDING_MODEL: process.env.EMBEDDING_MODEL ?? "gemini-embedding-001",
 
   // Daily digest push (Shooter-compatible /api/notify endpoint).
-  DIGEST_TOP_N: Number.parseInt(process.env.DIGEST_TOP_N ?? "5", 10),
+  DIGEST_TOP_N: Number.parseInt(process.env.DIGEST_TOP_N ?? "15", 10),
   // Kept as its own knob so the text-only steps can be pointed elsewhere
   // without moving the vision model. It previously HAD to differ: CONFIG.MODEL
   // was an image-preview model that returned free text or empty parts for
