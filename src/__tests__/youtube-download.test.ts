@@ -1,6 +1,6 @@
 // src/__tests__/youtube-download.test.ts
 import { describe, expect, it, vi } from "vitest";
-import { type ExecRunner, acquireYoutube } from "../sources/youtube/download.js";
+import { acquireYoutube, type ExecRunner } from "../sources/youtube/download.js";
 import type { SourceItem } from "../types/index.js";
 
 const item = (over: Partial<SourceItem> = {}): SourceItem => ({

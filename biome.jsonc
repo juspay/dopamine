@@ -19,7 +19,11 @@
       "!**/dashboard/**/*.json",
       "!**/knowledge_base/**",
       "!**/logs/**",
-      "!**/sandbox/**"
+      "!**/sandbox/**",
+      // Committed build output of web/ (see web/vite.config.ts), rewritten by every dashboard build.
+      "!dashboard",
+      // markdownlint (lint:md) owns Markdown; Biome's column padding breaks its table rule.
+      "!**/*.md"
     ]
   },
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
@@ -62,6 +66,26 @@
       "trailingCommas": "all"
     }
   },
+  "overrides": [
+    {
+      // Vite, Vitest and commitlint load their config from the default export.
+      "includes": ["*.config.js", "*.config.ts"],
+      "linter": { "rules": { "style": { "noDefaultExport": "off" } } }
+    },
+    {
+      // A static overview page: keyboard support would change how it behaves, so these only warn for now.
+      "includes": ["docs/overview.html"],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noStaticElementInteractions": "warn",
+            "useKeyWithClickEvents": "warn",
+            "useKeyWithMouseEvents": "warn"
+          }
+        }
+      }
+    }
+  ],
   "json": {
     "formatter": {
       "enabled": true,

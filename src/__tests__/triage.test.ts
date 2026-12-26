@@ -4,14 +4,14 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ClassificationEntry } from "../agents/classifier.js";
 import {
-  type TriageInput,
   loadTriageTiers,
   makeApplyGate,
   parseTriage,
   runTriage,
+  type TriageInput,
   triageHash,
 } from "../agents/triage.js";
-import { type Tier, feedsApplyLoop } from "../schemas/triage.js";
+import { feedsApplyLoop, type Tier } from "../schemas/triage.js";
 import { makeVideoId } from "../utils/video-id.js";
 
 describe("feedsApplyLoop", () => {

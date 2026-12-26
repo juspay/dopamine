@@ -13,11 +13,11 @@
  * State: videos/implementations.json
  */
 
-import { execa } from "execa";
-import path from "node:path";
 import fs from "node:fs/promises";
-import { loadState, saveState } from "../pipeline/state.js";
+import path from "node:path";
+import { execa } from "execa";
 import { CONFIG } from "../pipeline/config.js";
+import { loadState, saveState } from "../pipeline/state.js";
 import type { AnalysisEntry } from "./analyzer.js";
 import type { ResearchEntry } from "./researcher.js";
 

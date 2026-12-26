@@ -4,7 +4,7 @@ import type { AcquiredAssets, SourceItem } from "../../types/index.js";
 import { vttToText } from "../../utils/vtt.js";
 import { SourceUnavailableError } from "../types.js";
 import { isNetworkFailure, isVideoGone } from "./network.js";
-import { type YtDlpOptions, buildCaptionArgs, buildVideoArgs } from "./ytdlp.js";
+import { buildCaptionArgs, buildVideoArgs, type YtDlpOptions } from "./ytdlp.js";
 
 export type ExecRunner = (cmd: string, args: string[]) => Promise<{ stdout: string; stderr: string }>;
 

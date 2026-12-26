@@ -3,9 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import type { NeuroLink } from "@juspay/neurolink";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { KNOWN_LINKS, agreesWithKnownLink } from "../agents/link-aliases.js";
+import { agreesWithKnownLink, KNOWN_LINKS } from "../agents/link-aliases.js";
 import { validateAndNormalizeUrl } from "../agents/link-extractor.js";
-import { type LinkAttempts, attemptKey, isUnresolvableName, runLinkResolverAgent } from "../agents/link-resolver.js";
+import { attemptKey, isUnresolvableName, type LinkAttempts, runLinkResolverAgent } from "../agents/link-resolver.js";
 import { CONFIG } from "../pipeline/config.js";
 
 // No real sleeping or retrying: the backoff helper runs the call once and reports the outcome.

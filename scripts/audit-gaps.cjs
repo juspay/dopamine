@@ -10,18 +10,24 @@ const aSet = new Set(Object.keys(a));
 const rSet = new Set(Object.keys(r));
 const vSet = new Set(Object.keys(v));
 
-console.log("Counts: classifications=" + Object.keys(c).length, "kb=" + kbSet.size, "analysis=" + aSet.size, "research=" + rSet.size, "verifications=" + vSet.size);
+console.log(
+  "Counts: classifications=" + Object.keys(c).length,
+  "kb=" + kbSet.size,
+  "analysis=" + aSet.size,
+  "research=" + rSet.size,
+  "verifications=" + vSet.size,
+);
 
-const inKbNotResearch = [...kbSet].filter(f => !rSet.has(f));
+const inKbNotResearch = [...kbSet].filter((f) => !rSet.has(f));
 console.log("\nIn KB but NOT in research:", inKbNotResearch.length);
 
-const missingButAnalyzed = inKbNotResearch.filter(f => aSet.has(f));
+const missingButAnalyzed = inKbNotResearch.filter((f) => aSet.has(f));
 console.log("  ...of which analyzed:", missingButAnalyzed.length);
 
-const withItems = missingButAnalyzed.filter(f => (a[f]?.actionable_items?.length ?? 0) > 0);
+const withItems = missingButAnalyzed.filter((f) => (a[f]?.actionable_items?.length ?? 0) > 0);
 console.log("  ...of which have actionable_items > 0:", withItems.length);
 
-const withoutItems = missingButAnalyzed.filter(f => (a[f]?.actionable_items?.length ?? 0) === 0);
+const withoutItems = missingButAnalyzed.filter((f) => (a[f]?.actionable_items?.length ?? 0) === 0);
 console.log("  ...of which have 0 actionable_items:", withoutItems.length);
 
 console.log("\nSample entries that SHOULD have research but don't (have items, missing research):");
@@ -38,7 +44,7 @@ for (const f of aSet) {
   const n = a[f]?.actionable_items?.length ?? 0;
   distribution[n] = (distribution[n] ?? 0) + 1;
 }
-for (const [n, c] of Object.entries(distribution).sort((a,b) => +a[0] - +b[0])) {
+for (const [n, c] of Object.entries(distribution).sort((a, b) => +a[0] - +b[0])) {
   console.log(`  ${n} items: ${c} entries`);
 }
 

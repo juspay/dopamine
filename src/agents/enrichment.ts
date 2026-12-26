@@ -18,8 +18,8 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { loadState, saveState } from "../pipeline/state.js";
 import { CONFIG } from "../pipeline/config.js";
+import { loadState, saveState } from "../pipeline/state.js";
 import type { AnalysisEntry } from "./analyzer.js";
 import type { VerificationEntry } from "./verifier.js";
 
@@ -62,10 +62,7 @@ function getVerificationBadge(status: string): { badge: string; color: string } 
 /**
  * Generate a markdown verification report section.
  */
-function generateVerificationMarkdown(
-  analysis: AnalysisEntry,
-  verification: VerificationEntry,
-): string {
+function generateVerificationMarkdown(analysis: AnalysisEntry, verification: VerificationEntry): string {
   const lines: string[] = [];
   const { badge } = getVerificationBadge(verification.overall_score);
 
@@ -73,7 +70,9 @@ function generateVerificationMarkdown(
   lines.push("");
   lines.push(`**Status:** ${badge}`);
   lines.push(`**Confidence:** ${verification.confidence}/10`);
-  lines.push(`**Verified:** ${new Date(verification.verified_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}`);
+  lines.push(
+    `**Verified:** ${new Date(verification.verified_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}`,
+  );
   lines.push(`**Implementability Score:** ${analysis.implementability_score}/10`);
   lines.push(`**Usefulness Prediction:** ${analysis.usefulness_prediction}`);
   lines.push("");
@@ -131,10 +130,10 @@ function generateVerificationMarkdown(
  * "not_verified" to protect it from being silently replaced by a later bad run.
  */
 const VERIFICATION_QUALITY: Readonly<Record<string, number>> = {
-  verified_useful:     4,
-  partially_verified:  3,
-  outdated:            2,
-  not_verified:        1,
+  verified_useful: 4,
+  partially_verified: 3,
+  outdated: 2,
+  not_verified: 1,
 };
 
 /** Returns the quality rank for a score string (unknown/missing scores → 0). */
@@ -164,15 +163,9 @@ export async function runEnrichmentAgent(): Promise<void> {
   console.log("\n=== EnrichmentAgent (Step 16) ===");
 
   // Load all states
-  const knowledgeBase = await loadState<Record<string, KnowledgeEntry>>(
-    CONFIG.STATE.KNOWLEDGE_BASE, {}
-  );
-  const analysisState = await loadState<Record<string, AnalysisEntry>>(
-    CONFIG.STATE.ANALYSIS, {}
-  );
-  const verificationState = await loadState<Record<string, VerificationEntry>>(
-    CONFIG.STATE.VERIFICATIONS, {}
-  );
+  const knowledgeBase = await loadState<Record<string, KnowledgeEntry>>(CONFIG.STATE.KNOWLEDGE_BASE, {});
+  const analysisState = await loadState<Record<string, AnalysisEntry>>(CONFIG.STATE.ANALYSIS, {});
+  const verificationState = await loadState<Record<string, VerificationEntry>>(CONFIG.STATE.VERIFICATIONS, {});
 
   let enriched = 0;
   let markdownUpdated = 0;

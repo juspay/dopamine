@@ -5,10 +5,10 @@
  * and the actual symlink creation using a real temp directory.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs/promises";
-import path from "node:path";
 import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 /** Sanitize category name for directory use. (mirrors organizer.ts) */
 function sanitizeCategory(category: string): string {

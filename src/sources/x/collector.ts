@@ -12,9 +12,9 @@ import { loadState } from "../../pipeline/state.js";
 import type { AcquiredAssets, SourceItem } from "../../types/index.js";
 import { type AccountEntry, accountRef, accountsFor, loadAccounts, mergeAccounts, suffixedPath } from "../accounts.js";
 import type { SourceCollector } from "../types.js";
+import { jsRuntimeArgs } from "../youtube/ytdlp.js";
 import { xPostToSourceItem } from "./map.js";
 import type { XPost } from "./parse.js";
-import { jsRuntimeArgs } from "../youtube/ytdlp.js";
 
 function isPost(v: unknown): v is XPost {
   const p = v as Partial<XPost> | null;

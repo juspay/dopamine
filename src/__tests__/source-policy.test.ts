@@ -2,12 +2,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   type AcquireTally,
-  OUTAGE_MIN_FAILURES,
   acquireHooksFor,
   applySourcePolicy,
   countNotDone,
   finishSourceRun,
   mergeWithStored,
+  OUTAGE_MIN_FAILURES,
   parseSince,
   previewSources,
   settleAcquire,
@@ -48,7 +48,9 @@ describe("applySourcePolicy", () => {
     const { items } = await applySourcePolicy([...ig, ...youtube(3)], deps());
     const igOut = items.filter((i) => i.source === "instagram");
     expect(igOut).toHaveLength(40);
-    igOut.forEach((out, n) => expect(out).toBe(ig[n]));
+    igOut.forEach((out, n) => {
+      expect(out).toBe(ig[n]);
+    });
   });
 
   it("stores every non-instagram item but selects at most the cap per source", async () => {

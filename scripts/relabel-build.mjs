@@ -41,7 +41,8 @@ function rng(seed) {
   return () => {
     h = Math.imul(h ^ (h >>> 15), 2246822507);
     h = Math.imul(h ^ (h >>> 13), 3266489909);
-    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
   };
 }
 const shuffle = (xs, seed) => {
@@ -69,7 +70,11 @@ const pool = Object.keys(labels)
 // Stratify by how many projects the human confirmed, so the sheet is not all
 // easy single-project videos. Multi-project calls are where disagreement lives.
 const strata = {};
-for (const id of pool) (strata[(labels[id].projects ?? []).length] ??= []).push(id);
+for (const id of pool) {
+  const size = (labels[id].projects ?? []).length;
+  strata[size] ??= [];
+  strata[size].push(id);
+}
 const picked = [];
 const keys = Object.keys(strata).sort();
 for (let round = 0; picked.length < Math.min(N, pool.length); round++) {

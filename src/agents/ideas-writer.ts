@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { type BriefAction, type ProjectBriefs, isExploratoryAction } from "../schemas/brief.js";
+import { type BriefAction, isExploratoryAction, type ProjectBriefs } from "../schemas/brief.js";
 import type { Project } from "../schemas/projects.js";
 
 /** A learning as consumed by the brief agent (kept here as the shared shape). */

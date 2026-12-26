@@ -1,8 +1,8 @@
 // src/__tests__/lanes.test.ts
-import { describe, it, expect, vi } from "vitest";
-import type { SourceItem, AcquiredAssets, SourceKind } from "../types/index.js";
-import type { SourceCollector } from "../sources/types.js";
+import { describe, expect, it, vi } from "vitest";
 import { acquireAll } from "../pipeline/lanes.js";
+import type { SourceCollector } from "../sources/types.js";
+import type { AcquiredAssets, SourceItem, SourceKind } from "../types/index.js";
 
 const item = (id: string, source: SourceKind = "instagram"): SourceItem => ({
   id,

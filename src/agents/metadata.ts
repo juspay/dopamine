@@ -1,4 +1,4 @@
-import { execa, ExecaError } from "execa";
+import { ExecaError, execa } from "execa";
 
 export async function runMetadataAgent(): Promise<void> {
   console.log("Running metadata collection (Python/instagrapi)...");

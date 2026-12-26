@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type FetchLike, answerText, groundedGenerate, vertexHost } from "../utils/grounded-search.js";
+import { answerText, type FetchLike, groundedGenerate, vertexHost } from "../utils/grounded-search.js";
 import { AI_OUTAGE, exponentialBackoff, isAiUnavailable, resetAiOutage } from "../utils/rate-limit.js";
 
 const OPTS = { project: "p1", location: "global", model: "gemini-x", maxOutputTokens: 100, timeoutMs: 5_000 };
@@ -30,7 +30,7 @@ describe("groundedGenerate", () => {
     expect(body.tools).toEqual([{ googleSearch: {} }]);
     expect(body.generationConfig.maxOutputTokens).toBe(100);
     expect(body.contents[0].parts[0].text).toBe("research these");
-    expect((seen?.init.headers as Record<string, string>).Authorization).toBe("Bearer t0k");
+    expect((seen?.init.headers as Record<string, string> | undefined)?.Authorization).toBe("Bearer t0k");
   });
 
   it("uses the regional host outside global", () => {

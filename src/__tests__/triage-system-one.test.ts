@@ -1,7 +1,7 @@
 import type { NeuroLink } from "@juspay/neurolink";
 import { describe, expect, it, vi } from "vitest";
 import type { ClassificationEntry } from "../agents/classifier.js";
-import { type TriageInput, neurolinkDecideTier, runTriage, withSystemOne } from "../agents/triage.js";
+import { neurolinkDecideTier, runTriage, type TriageInput, withSystemOne } from "../agents/triage.js";
 
 const input: TriageInput = {
   category: "Tech & Coding",

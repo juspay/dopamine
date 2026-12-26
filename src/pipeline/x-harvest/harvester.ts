@@ -19,27 +19,27 @@ import {
   signInCommand,
   suffixedPath,
 } from "../../sources/accounts.js";
-import { type SourceOutcome, loadHealth, recordSourceRun, saveHealth } from "../../sources/health.js";
-import { type XPost, extractEmbeddedBookmarks } from "../../sources/x/parse.js";
+import { loadHealth, recordSourceRun, type SourceOutcome, saveHealth } from "../../sources/health.js";
+import { extractEmbeddedBookmarks, type XPost } from "../../sources/x/parse.js";
 import { CONFIG } from "../config.js";
 import { chromeArgs, waitForPort } from "../piggyback/chrome.js";
 import { loadState, writeJsonAtomic } from "../state.js";
 import {
   BrowserStartError,
-  type CaptureResult,
-  type HarvestStatus,
-  type PageDriver,
-  type StopReason,
   browserArgs,
+  type CaptureResult,
   capture,
   clampScrolls,
   coolingOffUntil,
   describePage,
   exitCodeFor,
+  type HarvestStatus,
   isBookmarksRequest,
   isXApi,
   isXPage,
   mergeIncoming,
+  type PageDriver,
+  type StopReason,
   statusAfter,
   xRequestName,
 } from "./capture.js";

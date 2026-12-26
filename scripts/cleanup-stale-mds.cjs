@@ -4,7 +4,10 @@ const fs = require("fs");
 const path = require("path");
 
 function sanitize(name) {
-  return name.replace(/[^\w\s\-&]/g, "").trim().replace(/\s+/g, "_");
+  return name
+    .replace(/[^\w\s\-&]/g, "")
+    .trim()
+    .replace(/\s+/g, "_");
 }
 
 const c = JSON.parse(fs.readFileSync("videos/classifications.json", "utf8"));
@@ -20,7 +23,10 @@ for (const [filename, entry] of Object.entries(c)) {
 }
 
 const root = "knowledge_base";
-const cats = fs.readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);
+const cats = fs
+  .readdirSync(root, { withFileTypes: true })
+  .filter((e) => e.isDirectory())
+  .map((e) => e.name);
 let removed = 0;
 const survivors = new Set();
 for (const cat of cats) {

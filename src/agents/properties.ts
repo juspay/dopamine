@@ -1,11 +1,11 @@
-import { execa } from "execa";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { loadState, saveState } from "../pipeline/state.js";
+import { execa } from "execa";
 import { CONFIG } from "../pipeline/config.js";
 import type { LaneItem } from "../pipeline/lanes.js";
+import { loadState, saveState } from "../pipeline/state.js";
+import type { FfprobeOutput, VideoProperties } from "../types/index.js";
 import { getVideoFiles } from "../utils/video.js";
-import type { VideoProperties, FfprobeOutput } from "../types/index.js";
 
 /** Default concurrency for parallel ffprobe/thumbnail extraction. */
 const DEFAULT_CONCURRENCY = 8;

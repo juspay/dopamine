@@ -6,7 +6,7 @@
 //
 // The rule throughout: when X refuses in any way, stop and say so. Never scroll a page that
 // did not answer, never retry a refusal, never report a refusal as an empty success.
-import { type XPost, parseBookmarksResponse } from "../../sources/x/parse.js";
+import { parseBookmarksResponse, type XPost } from "../../sources/x/parse.js";
 
 export interface PageDriver {
   open(url: string): Promise<void>;

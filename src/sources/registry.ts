@@ -1,9 +1,10 @@
 // src/sources/registry.ts
+
+import type { SourceKind } from "../types/index.js";
 import { makeInstagramCollector } from "./instagram/collector.js";
+import type { SourceCollector } from "./types.js";
 import { makeXCollector } from "./x/collector.js";
 import { makeYoutubeCollector } from "./youtube/collector.js";
-import type { SourceCollector } from "./types.js";
-import type { SourceKind } from "../types/index.js";
 
 export const SOURCE_FACTORIES: Record<SourceKind, () => SourceCollector> = {
   instagram: makeInstagramCollector,

@@ -22,14 +22,14 @@
 // ---------------------------------------------------------------------------
 
 export type UrlStatus =
-  | "live"         // 2xx
-  | "redirect"     // 3xx not auto-followed (rare; we follow up to MAX_REDIRECTS)
-  | "protected"    // 401/403/405/429/451 — endpoint exists but blocks bots; treat as LIVE for display
-  | "dead"         // 404/410 — definitively gone
+  | "live" // 2xx
+  | "redirect" // 3xx not auto-followed (rare; we follow up to MAX_REDIRECTS)
+  | "protected" // 401/403/405/429/451 — endpoint exists but blocks bots; treat as LIVE for display
+  | "dead" // 404/410 — definitively gone
   | "server_error" // 5xx — site up but erroring
-  | "error"        // DNS/network failure — NOT 'dead'; may be transient
-  | "timeout"      // aborted by our timeout
-  | "no_url";      // empty/invalid input
+  | "error" // DNS/network failure — NOT 'dead'; may be transient
+  | "timeout" // aborted by our timeout
+  | "no_url"; // empty/invalid input
 
 export interface UrlCheckResult {
   url: string;
@@ -77,19 +77,14 @@ function isNetworkError(err: unknown): boolean {
     msg.includes("SSL_") ||
     msg.includes("certificate") ||
     // Node fetch wraps some network errors with "fetch failed"
-    (msg.includes("fetch failed") &&
-      (msg.includes("ENOTFOUND") || msg.includes("EAI_") || msg.includes("ECONN")))
+    (msg.includes("fetch failed") && (msg.includes("ENOTFOUND") || msg.includes("EAI_") || msg.includes("ECONN")))
   );
 }
 
 /** Returns true when the error was triggered by AbortController. */
 function isAbortError(err: unknown): boolean {
   if (err instanceof Error) {
-    return (
-      err.name === "AbortError" ||
-      err.message.includes("abort") ||
-      err.message.includes("Abort")
-    );
+    return err.name === "AbortError" || err.message.includes("abort") || err.message.includes("Abort");
   }
   return false;
 }
@@ -134,8 +129,8 @@ async function fetchFollowingRedirects(
         "User-Agent": BROWSER_UA,
         // Range header avoids downloading the whole body for liveness checks.
         // Servers that honour it return 206; others return 200 — both are fine.
-        "Range": "bytes=0-0",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        Range: "bytes=0-0",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.5",
       },
     });
@@ -165,10 +160,7 @@ async function fetchFollowingRedirects(
 /**
  * Single fetch attempt for one URL. Returns a structured result; never throws.
  */
-async function attemptCheck(
-  url: string,
-  timeoutMs: number,
-): Promise<UrlCheckResult> {
+async function attemptCheck(url: string, timeoutMs: number): Promise<UrlCheckResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -222,10 +214,7 @@ export interface CheckUrlsOptions extends CheckUrlOptions {
  * additional times (default 1), with ~500 ms * attempt linear backoff.
  * Does NOT retry on definitive answers (dead, protected, live, etc.).
  */
-export async function checkUrl(
-  url: string,
-  opts: CheckUrlOptions = {},
-): Promise<UrlCheckResult> {
+export async function checkUrl(url: string, opts: CheckUrlOptions = {}): Promise<UrlCheckResult> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const retries = opts.retries ?? DEFAULT_RETRIES;
 
@@ -243,9 +232,7 @@ export async function checkUrl(
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt > 0) {
       // Linear backoff: wait RETRY_BASE_DELAY_MS * attempt before retrying
-      await new Promise<void>((resolve) =>
-        setTimeout(resolve, RETRY_BASE_DELAY_MS * attempt),
-      );
+      await new Promise<void>((resolve) => setTimeout(resolve, RETRY_BASE_DELAY_MS * attempt));
     }
 
     const result = await attemptCheck(trimmed, timeoutMs);
@@ -267,10 +254,7 @@ export async function checkUrl(
  * Returns a Map<url, UrlCheckResult> preserving all input URLs (including
  * duplicates deduplicated to a single check).
  */
-export async function checkUrls(
-  urls: string[],
-  opts: CheckUrlsOptions = {},
-): Promise<Map<string, UrlCheckResult>> {
+export async function checkUrls(urls: string[], opts: CheckUrlsOptions = {}): Promise<Map<string, UrlCheckResult>> {
   const concurrency = opts.concurrency ?? DEFAULT_CONCURRENCY;
   const results = new Map<string, UrlCheckResult>();
 
@@ -280,9 +264,7 @@ export async function checkUrls(
   // Process in bounded batches
   for (let i = 0; i < unique.length; i += concurrency) {
     const batch = unique.slice(i, i + concurrency);
-    const batchResults = await Promise.all(
-      batch.map((url) => checkUrl(url, opts)),
-    );
+    const batchResults = await Promise.all(batch.map((url) => checkUrl(url, opts)));
     for (const result of batchResults) {
       results.set(result.url, result);
     }

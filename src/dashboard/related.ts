@@ -32,7 +32,10 @@ export function computeRelated(all: RelInput[], k = 8): Map<string, string[]> {
       if (s > 0) scored.push({ id: b.id, score: s, date: b.date || "" });
     }
     scored.sort((x, y) => y.score - x.score || y.date.localeCompare(x.date));
-    out.set(a.id, scored.slice(0, k).map((z) => z.id));
+    out.set(
+      a.id,
+      scored.slice(0, k).map((z) => z.id),
+    );
   }
   return out;
 }

@@ -25,17 +25,17 @@ import path from "node:path";
 import type { CatalogRecord } from "../agents/catalog.js";
 import { CONFIG } from "../pipeline/config.js";
 import { loadState } from "../pipeline/state.js";
-import { type ProjectBriefs, briefSourceCount } from "../schemas/brief.js";
-import { type AccountEntry, labelsFor, loadAccounts } from "../sources/accounts.js";
-import { loadItemIndex } from "../sources/store.js";
+import { briefSourceCount, type ProjectBriefs } from "../schemas/brief.js";
 import { type Takeaway, takeawayText, takeawayTitleText } from "../schemas/knowledge.js";
 import { type ActionabilityDisplay, type TriageFile, type Tier as TriageTier, UNTRIAGED } from "../schemas/triage.js";
+import { type AccountEntry, labelsFor, loadAccounts } from "../sources/accounts.js";
+import { loadItemIndex } from "../sources/store.js";
 import type { MetadataEntry, SourceItem, VideoProperties } from "../types/index.js";
 import { makeVideoId } from "../utils/video-id.js";
 import { catBg, catColor } from "./colors.js";
-import { type QualityInput, type Tier, qualityScore, tierOf } from "./quality.js";
-import { computeRelated } from "./related.js";
+import { type QualityInput, qualityScore, type Tier, tierOf } from "./quality.js";
 import type { RelInput } from "./related.js";
+import { computeRelated } from "./related.js";
 import {
   creatorFor,
   dateFor,

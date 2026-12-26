@@ -7,20 +7,20 @@
  */
 
 import dotenv from "dotenv";
+
 dotenv.config();
 
-import { NeuroLink } from "@juspay/neurolink";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { CONFIG } from "./config.js";
-import { loadState, saveState } from "./state.js";
-
+import { NeuroLink } from "@juspay/neurolink";
 // Import agent runners
 import { runAnalyzerAgent } from "../agents/analyzer.js";
-import { runResearchAgent } from "../agents/researcher.js";
-import { runImplementerAgent } from "../agents/implementer.js";
-import { runVerifierAgent } from "../agents/verifier.js";
 import { runEnrichmentAgent } from "../agents/enrichment.js";
+import { runImplementerAgent } from "../agents/implementer.js";
+import { runResearchAgent } from "../agents/researcher.js";
+import { runVerifierAgent } from "../agents/verifier.js";
+import { CONFIG } from "./config.js";
+import { loadState, saveState } from "./state.js";
 
 // Default test video — the Vercel Agent Browser one (has real GitHub URL + installable tool)
 const DEFAULT_TEST_VIDEO = "testuser_3813844456856222503.mp4";

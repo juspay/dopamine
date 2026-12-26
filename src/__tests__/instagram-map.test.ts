@@ -1,7 +1,7 @@
 // src/__tests__/instagram-map.test.ts
-import { describe, it, expect } from "vitest";
-import type { MetadataEntry } from "../types/index.js";
+import { describe, expect, it } from "vitest";
 import { igMetadataToSourceItem } from "../sources/instagram/map.js";
+import type { MetadataEntry } from "../types/index.js";
 
 const FIXTURE: MetadataEntry = {
   pk: "3895043733795754636",

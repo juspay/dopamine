@@ -8,11 +8,11 @@ import { CONFIG } from "../pipeline/config.js";
 import * as state from "../pipeline/state.js";
 import type { AccountEntry } from "../sources/accounts.js";
 import {
-  type YtListFn,
-  type YtListPage,
   collectYoutubeItems,
   defaultFeeds,
   makeYoutubeCollector,
+  type YtListFn,
+  type YtListPage,
   youtubeAuthFor,
 } from "../sources/youtube/collector.js";
 import * as download from "../sources/youtube/download.js";
@@ -167,7 +167,7 @@ describe("makeYoutubeCollector with several accounts", () => {
       feedsFor: feedsByAccount({ main: ["A"], work: new Error("quota") }),
     });
     await c.collect();
-    expect((c.accountOutcomes?.().get("youtube:work") as { error: string }).error).toMatch(/^youtube:work: /);
+    expect((c.accountOutcomes!().get("youtube:work") as { error: string }).error).toMatch(/^youtube:work: /);
   });
 
   it("throws only when every account failed", async () => {
@@ -192,7 +192,7 @@ describe("makeYoutubeCollector with no stored token", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const c = makeYoutubeCollector({ accounts: [WORK] });
     await expect(c.collect()).rejects.toThrow(/youtube:work.*npm run youtube:auth -- --account work/);
-    expect((c.accountOutcomes?.().get("youtube:work") as { error: string }).error).toMatch(
+    expect((c.accountOutcomes!().get("youtube:work") as { error: string }).error).toMatch(
       /youtube:work.*no refresh token.*npm run youtube:auth -- --account work/,
     );
   });
@@ -202,7 +202,7 @@ describe("makeYoutubeCollector with no stored token", () => {
     const main: AccountEntry = { ...MAIN, cookiesFile: "/nonexistent/cookies.txt" };
     const c = makeYoutubeCollector({ accounts: [main] });
     await expect(c.collect()).rejects.toThrow(/Every YouTube feed failed/);
-    expect((c.accountOutcomes?.().get("youtube:main") as { error: string }).error).not.toMatch(/login rejected/);
+    expect((c.accountOutcomes!().get("youtube:main") as { error: string }).error).not.toMatch(/login rejected/);
   });
 
   it("leaves main on today's path: its feeds run, so a Watch-Later-only setup still collects", async () => {

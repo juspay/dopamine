@@ -1,7 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildCatalogRecord } from "../agents/catalog.js";
 import { resolveDashboardAuthor } from "../dashboard/data-builder.js";
-import type { SourceItem, MetadataEntry } from "../types/index.js";
+import type { MetadataEntry, SourceItem } from "../types/index.js";
 
 const ig = (username: string, pk: string): MetadataEntry => ({
   pk,

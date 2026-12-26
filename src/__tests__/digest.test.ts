@@ -4,10 +4,10 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  type DigestCandidate,
-  type DigestState,
   buildPushPayload,
   composeDigest,
+  type DigestCandidate,
+  type DigestState,
   fallbackDigest,
   fitToPushBudget,
   parseDigestState,
@@ -19,7 +19,7 @@ import {
 } from "../agents/digest.js";
 import { loadState } from "../pipeline/state.js";
 import { openSearchDb } from "../search/db.js";
-import { type SearchStates, buildSearchRecords, indexRecords } from "../search/indexer.js";
+import { buildSearchRecords, indexRecords, type SearchStates } from "../search/indexer.js";
 
 function kb(takeaway: string) {
   return {

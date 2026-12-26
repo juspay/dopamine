@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildLinkRequest } from "../agents/link-extractor.js";
 import type { AcquiredAssets } from "../types/index.js";
 

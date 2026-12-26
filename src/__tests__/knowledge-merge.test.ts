@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { isKnowledgeComplete, mergeKnowledge, pickLonger, pickMore } from "../agents/knowledge-merge.js";
 import type { Knowledge } from "../schemas/knowledge.js";
 

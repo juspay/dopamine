@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildClassifyRequest } from "../agents/classifier.js";
 import type { AcquiredAssets } from "../types/index.js";
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  type Project,
   facetHash,
   loadProjects,
+  type Project,
   portfolioHash,
   projectDoc,
   projectFacets,

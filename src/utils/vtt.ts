@@ -40,7 +40,8 @@ export function vttToText(vtt: string): string {
     // NOTE blocks (e.g. "NOTE duration=\"00:00:10.000\"") are yt-dlp comment
     // blocks that appear between cues and must be skipped entirely.
     if (/^NOTE(\s|$)/.test(line)) continue;
-    if (/^\d{2}:\d{2}:\d{2}[.,]\d{3}\s+-->\s+/.test(line)) {         // timing line
+    if (/^\d{2}:\d{2}:\d{2}[.,]\d{3}\s+-->\s+/.test(line)) {
+      // timing line
       awaitingTiming = false;
       continue;
     }
@@ -49,9 +50,9 @@ export function vttToText(vtt: string): string {
     // so that numeric cue text (e.g. "2024", "42") is not silently discarded.
     if (awaitingTiming && /^\d+$/.test(line)) continue;
     awaitingTiming = false;
-    const cleaned = line.replace(/<[^>]*>/g, "").trim();              // inline tags
+    const cleaned = line.replace(/<[^>]*>/g, "").trim(); // inline tags
     if (cleaned === "") continue;
-    if (out.length > 0 && out[out.length - 1] === cleaned) continue;  // collapse dups
+    if (out.length > 0 && out[out.length - 1] === cleaned) continue; // collapse dups
     out.push(cleaned);
   }
   return out.join("\n");

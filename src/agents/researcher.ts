@@ -12,14 +12,14 @@
  * State: videos/research.json
  */
 
-import { loadState, saveState } from "../pipeline/state.js";
 import { CONFIG } from "../pipeline/config.js";
-import { groundedGenerate } from "../utils/grounded-search.js";
-import { sleep, exponentialBackoff, isAiUnavailable } from "../utils/rate-limit.js";
-import type { AnalysisEntry } from "./analyzer.js";
-import { checkUrls } from "../utils/url-check.js";
 import { makeRefreshGate } from "../pipeline/refresh.js";
+import { loadState, saveState } from "../pipeline/state.js";
+import { groundedGenerate } from "../utils/grounded-search.js";
 import { runPool } from "../utils/pool.js";
+import { exponentialBackoff, isAiUnavailable, sleep } from "../utils/rate-limit.js";
+import { checkUrls } from "../utils/url-check.js";
+import type { AnalysisEntry } from "./analyzer.js";
 
 /** Research result for a single actionable item. */
 export interface ResearchItemResult {

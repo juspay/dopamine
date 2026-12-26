@@ -1,7 +1,7 @@
 /** Test the analyzer on an entry that's known to drop items. */
 import "dotenv/config";
-import { NeuroLink } from "@juspay/neurolink";
 import fs from "node:fs";
+import { NeuroLink } from "@juspay/neurolink";
 import { z } from "zod";
 
 // Inlined schema (matches src/schemas/analysis.ts)
@@ -67,7 +67,8 @@ function buildContextPrompt(prompt: string, entry: any): string {
   parts.push(`Category: ${entry.category}`);
   if (entry.transcript) parts.push(`\nTranscript:\n${entry.transcript}`);
   if (entry.visual_description) parts.push(`\nVisual Description:\n${entry.visual_description}`);
-  if (entry.key_takeaways?.length) parts.push(`\nKey Takeaways:\n${entry.key_takeaways.map((t: string) => `- ${t}`).join("\n")}`);
+  if (entry.key_takeaways?.length)
+    parts.push(`\nKey Takeaways:\n${entry.key_takeaways.map((t: string) => `- ${t}`).join("\n")}`);
   if (entry.topics?.length) parts.push(`\nTopics: ${entry.topics.join(", ")}`);
   if (entry.links_and_resources?.length) {
     parts.push(`\nLinks & Resources:`);
@@ -95,7 +96,9 @@ async function test(label: string, model: string, prompt: string, entry: any) {
     } as any);
     const parsed = AnalysisSchema.parse(JSON.parse(r.content));
     console.log(`${label} [${model}] OK in ${Date.now() - t0}ms`);
-    console.log(`  items=${parsed.actionable_items.length} score=${parsed.implementability_score} useful=${parsed.usefulness_prediction}`);
+    console.log(
+      `  items=${parsed.actionable_items.length} score=${parsed.implementability_score} useful=${parsed.usefulness_prediction}`,
+    );
     for (const it of parsed.actionable_items.slice(0, 3)) {
       console.log(`    - ${it.type}: ${it.name}`);
     }

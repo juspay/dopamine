@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { checkUrl, checkUrls } from "../utils/url-check.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UrlCheckResult } from "../utils/url-check.js";
+import { checkUrl, checkUrls } from "../utils/url-check.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -68,9 +68,7 @@ describe("checkUrl() — 3xx → redirect", () => {
   it("returns 'redirect' if the final hop itself is a 3xx with no Location", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(makeResponse(302)), // no location header
+      vi.fn().mockResolvedValue(makeResponse(302)), // no location header
     );
     const result = await checkUrl("https://example.com/bounce");
     expect(result.status).toBe("redirect");

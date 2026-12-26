@@ -12,8 +12,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const videosDir = path.resolve("videos");
-const kb1Path   = path.join(videosDir, "knowledge_base.json");
-const kb2Path   = path.join(videosDir, "knowledge_base_batch2.json");
+const kb1Path = path.join(videosDir, "knowledge_base.json");
+const kb2Path = path.join(videosDir, "knowledge_base_batch2.json");
 const backupPath = path.join(videosDir, "knowledge_base_batch2.json.bak");
 
 if (!fs.existsSync(kb2Path)) {

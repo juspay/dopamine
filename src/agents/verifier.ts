@@ -12,18 +12,18 @@
  */
 
 import { type NeuroLink } from "@juspay/neurolink";
-import { VerificationReportSchema, type VerificationReport } from "../schemas/verification.js";
-import { tolerantOutput } from "../schemas/tolerant.js";
-import { loadState, saveState } from "../pipeline/state.js";
 import { CONFIG } from "../pipeline/config.js";
-import { assertNotTruncated } from "../utils/generation.js";
 import { makeRefreshGate } from "../pipeline/refresh.js";
-import { runPool } from "../utils/pool.js";
-import { sleep, exponentialBackoff } from "../utils/rate-limit.js";
+import { loadState, saveState } from "../pipeline/state.js";
+import { tolerantOutput } from "../schemas/tolerant.js";
+import { type VerificationReport, VerificationReportSchema } from "../schemas/verification.js";
+import { assertNotTruncated } from "../utils/generation.js";
 import { safeJsonParse } from "../utils/json-repair.js";
+import { runPool } from "../utils/pool.js";
+import { exponentialBackoff, sleep } from "../utils/rate-limit.js";
 import type { AnalysisEntry } from "./analyzer.js";
-import type { ResearchEntry } from "./researcher.js";
 import type { ImplementationEntry } from "./implementer.js";
+import type { ResearchEntry } from "./researcher.js";
 
 /** Verification state entry. */
 export interface VerificationEntry extends VerificationReport {

@@ -41,18 +41,32 @@ async function run(label: string, fn: () => Promise<any>): Promise<RunResult> {
     const ms = Date.now() - t0;
     const content = String(r?.content ?? "");
     const toolCallDetails: any[] = [];
-    for (const t of (r?.toolsUsed ?? [])) {
+    for (const t of r?.toolsUsed ?? []) {
       toolCallDetails.push({
         name: t?.toolName ?? t?.name ?? null,
         input: t?.args ?? t?.input ?? t?.parameters ?? null,
         output: t?.result ?? t?.output ?? t?.response ?? null,
       });
     }
-    return { label, ok: true, ms, contentLen: content.length,
-      contentPreview: content.slice(0, 1500), toolCallDetails, raw: r };
+    return {
+      label,
+      ok: true,
+      ms,
+      contentLen: content.length,
+      contentPreview: content.slice(0, 1500),
+      toolCallDetails,
+      raw: r,
+    };
   } catch (e: any) {
-    return { label, ok: false, ms: Date.now() - t0, contentLen: 0,
-      contentPreview: "", toolCallDetails: [], error: String(e?.message ?? e) };
+    return {
+      label,
+      ok: false,
+      ms: Date.now() - t0,
+      contentLen: 0,
+      contentPreview: "",
+      toolCallDetails: [],
+      error: String(e?.message ?? e),
+    };
   }
 }
 
@@ -69,7 +83,7 @@ async function main() {
       enabledToolNames: ["websearchGrounding"],
       maxTokens: 8192,
       timeout: "300s",
-    } as any)
+    } as any),
   );
 
   for (const r of [A]) {
@@ -77,12 +91,15 @@ async function main() {
     console.log(r.label);
     console.log("=".repeat(80));
     console.log(`ok=${r.ok}  ms=${r.ms}  contentLen=${r.contentLen}  numToolCalls=${r.toolCallDetails.length}`);
-    if (r.error) { console.log("ERROR: " + r.error); continue; }
+    if (r.error) {
+      console.log("ERROR: " + r.error);
+      continue;
+    }
 
     console.log("\n--- TOOL CALLS ---");
     for (let i = 0; i < r.toolCallDetails.length; i++) {
       const t = r.toolCallDetails[i];
-      console.log(`\n[Tool ${i+1}] ${t.name}`);
+      console.log(`\n[Tool ${i + 1}] ${t.name}`);
       console.log("  INPUT: " + JSON.stringify(t.input).slice(0, 300));
       console.log("  OUTPUT: " + JSON.stringify(t.output).slice(0, 800));
     }
@@ -96,7 +113,7 @@ async function main() {
   console.log(Object.keys(A.raw ?? {}));
   console.log("\ntoolsUsed:", JSON.stringify(A.raw?.toolsUsed));
   console.log("\ntoolExecutions:");
-  for (const exec of (A.raw?.toolExecutions ?? [])) {
+  for (const exec of A.raw?.toolExecutions ?? []) {
     console.log("  - tool:", exec?.toolName ?? exec?.name);
     console.log("    args:", JSON.stringify(exec?.args ?? exec?.input).slice(0, 300));
     console.log("    result:", JSON.stringify(exec?.result ?? exec?.output).slice(0, 1200));
@@ -104,4 +121,7 @@ async function main() {
   console.log("\nfinishReason:", A.raw?.finishReason);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

@@ -3,9 +3,9 @@ import {
   CONFIDENCE_HIGH_Z,
   CONFIDENCE_MEDIUM_Z,
   confidenceFromScore,
+  type ProjectVector,
   parseJudgement,
   prefilterScored,
-  type ProjectVector,
 } from "../agents/project-mapper.js";
 
 describe("confidenceFromScore", () => {

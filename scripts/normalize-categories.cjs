@@ -4,10 +4,18 @@
 const fs = require("fs");
 
 const CATEGORIES = new Set([
-  "Tech & Coding", "AI & Machine Learning", "UI/UX Design",
-  "Business & Marketing", "Education", "Finance",
-  "Interior Design & Home", "Food & Cooking", "Travel & Lifestyle",
-  "Fitness & Health", "Entertainment & Comedy", "Other",
+  "Tech & Coding",
+  "AI & Machine Learning",
+  "UI/UX Design",
+  "Business & Marketing",
+  "Education",
+  "Finance",
+  "Interior Design & Home",
+  "Food & Cooking",
+  "Travel & Lifestyle",
+  "Fitness & Health",
+  "Entertainment & Comedy",
+  "Other",
 ]);
 
 // Hand-curated map from observed 34 sprawled categories -> canonical
@@ -22,9 +30,9 @@ const MAP = {
   // Business
   "Business & Marketing": "Business & Marketing",
   // Education
-  "Education": "Education",
+  Education: "Education",
   // Finance
-  "Finance": "Finance",
+  Finance: "Finance",
   "Finance & Investing": "Finance",
   // Interior
   "Interior Design": "Interior Design & Home",
@@ -41,17 +49,17 @@ const MAP = {
   "Travel & Events": "Travel & Lifestyle",
   "Travel & Local": "Travel & Lifestyle",
   "Travel & Living": "Travel & Lifestyle",
-  "Travel": "Travel & Lifestyle",
-  "Lifestyle": "Travel & Lifestyle",
+  Travel: "Travel & Lifestyle",
+  Lifestyle: "Travel & Lifestyle",
   "Outdoor & Nature": "Travel & Lifestyle",
   // Fitness
   "Fitness & Health": "Fitness & Health",
-  "Parenting": "Fitness & Health",
+  Parenting: "Fitness & Health",
   // Entertainment
   "Anime & Entertainment": "Entertainment & Comedy",
   "Comedy & Humor": "Entertainment & Comedy",
-  "Comedy": "Entertainment & Comedy",
-  "Entertainment": "Entertainment & Comedy",
+  Comedy: "Entertainment & Comedy",
+  Entertainment: "Entertainment & Comedy",
   "Entertainment & Pop Culture": "Entertainment & Comedy",
   "Entertainment & Media": "Entertainment & Comedy",
   // Other / catch-all
@@ -61,9 +69,11 @@ const MAP = {
 };
 
 const current = JSON.parse(fs.readFileSync("videos/classifications.json", "utf8"));
-const old     = JSON.parse(fs.readFileSync("videos/classifications.bak.before-enum.json", "utf8"));
+const old = JSON.parse(fs.readFileSync("videos/classifications.bak.before-enum.json", "utf8"));
 
-let mapped = 0, alreadyDone = 0, unmapped = 0;
+let mapped = 0,
+  alreadyDone = 0,
+  unmapped = 0;
 const unmappedSet = new Set();
 
 for (const filename of Object.keys(old)) {

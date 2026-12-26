@@ -1,5 +1,5 @@
 // src/__tests__/knowledge-request.test.ts
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildKnowledgeRequest, isRejectedInput } from "../agents/knowledge.js";
 import type { AcquiredAssets } from "../types/index.js";
 

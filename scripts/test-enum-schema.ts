@@ -4,10 +4,18 @@ import { NeuroLink } from "@juspay/neurolink";
 import { z } from "zod";
 
 const CATEGORIES = [
-  "Tech & Coding", "AI & Machine Learning", "UI/UX Design",
-  "Business & Marketing", "Education", "Finance",
-  "Interior Design & Home", "Food & Cooking", "Travel & Lifestyle",
-  "Fitness & Health", "Entertainment & Comedy", "Other",
+  "Tech & Coding",
+  "AI & Machine Learning",
+  "UI/UX Design",
+  "Business & Marketing",
+  "Education",
+  "Finance",
+  "Interior Design & Home",
+  "Food & Cooking",
+  "Travel & Lifestyle",
+  "Fitness & Health",
+  "Entertainment & Comedy",
+  "Other",
 ] as const;
 
 const Schema = z.object({
@@ -26,7 +34,7 @@ Username: tech_creator
 Caption: New AI agent framework just dropped! Build agents with Vercel.
 
 CATEGORY RULES — pick exactly one:
-${CATEGORIES.map(c => `  - ${c}`).join("\n")}
+${CATEGORIES.map((c) => `  - ${c}`).join("\n")}
 
 Return JSON only.`;
 

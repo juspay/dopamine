@@ -1,4 +1,4 @@
-import { execa, ExecaError } from "execa";
+import { ExecaError, execa } from "execa";
 
 export async function runDownloadAgent(): Promise<void> {
   console.log("Running video download (Python/instagrapi)...");

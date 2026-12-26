@@ -7,8 +7,8 @@
  *        CONCURRENCY=8 node --experimental-strip-types scripts/parallel-verifier.ts
  */
 import "dotenv/config";
-import { NeuroLink } from "@juspay/neurolink";
 import fs from "node:fs/promises";
+import { NeuroLink } from "@juspay/neurolink";
 import { z } from "zod";
 
 const CONCURRENCY = parseInt(process.env.CONCURRENCY ?? "8", 10);

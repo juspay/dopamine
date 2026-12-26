@@ -10,7 +10,7 @@ import {
   stats,
 } from "../search/query.js";
 import { type AccountEntry, accountRef, labelsFor, loadAccounts } from "../sources/accounts.js";
-import { type UsageLogger, tallyConfidence } from "./usage-log.js";
+import { tallyConfidence, type UsageLogger } from "./usage-log.js";
 
 /** Everything the tool dispatch needs from the host process — injectable for tests. */
 export interface HandlerDeps {

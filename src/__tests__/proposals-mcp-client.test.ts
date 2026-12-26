@@ -1,6 +1,6 @@
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openMcp, redact, type McpToolClient } from "../proposals/mcp-client.js";
+import { type McpToolClient, openMcp, redact } from "../proposals/mcp-client.js";
 
 const FIXTURE = path.resolve(import.meta.dirname, "fixtures/fake-mcp-server.mjs");
 // Each test boots a child node process; under full-suite load that can exceed the 5 s default.

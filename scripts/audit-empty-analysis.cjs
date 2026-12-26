@@ -14,7 +14,7 @@ for (const [f, x] of empties) {
   byCategory[cat] = (byCategory[cat] ?? 0) + 1;
 }
 console.log("\nEmpty-analysis distribution by category:");
-const sorted = Object.entries(byCategory).sort((a,b) => b[1] - a[1]);
+const sorted = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
 for (const [k, v] of sorted) console.log("  ", v, k);
 
 // Show the ones in Tech & Coding / AI & Machine Learning — those SHOULD have items

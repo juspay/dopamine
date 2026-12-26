@@ -2,7 +2,9 @@ const fs = require("fs");
 const before = JSON.parse(fs.readFileSync("videos/analysis.bak.before-empty-rerun.json", "utf8"));
 const after = JSON.parse(fs.readFileSync("videos/analysis.json", "utf8"));
 
-let recovered = 0, stillZero = 0, totalNewItems = 0;
+let recovered = 0,
+  stillZero = 0,
+  totalNewItems = 0;
 const recoveredList = [];
 for (const [k, b] of Object.entries(before)) {
   const aft = after[k];
@@ -27,7 +29,7 @@ console.log("  Total new actionable items unlocked:", totalNewItems);
 const byCat = {};
 for (const r of recoveredList) byCat[r.cat] = (byCat[r.cat] ?? 0) + 1;
 console.log("\nRecovered by category:");
-for (const [c, n] of Object.entries(byCat).sort((a,b) => b[1] - a[1])) {
+for (const [c, n] of Object.entries(byCat).sort((a, b) => b[1] - a[1])) {
   console.log("  " + n + " " + c);
 }
 

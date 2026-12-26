@@ -1,8 +1,9 @@
 // src/pipeline/ingest.ts
-import { CONFIG } from "./config.js";
-import { loadState, saveState } from "./state.js";
+
 import { mergeAccounts } from "../sources/accounts.js";
 import type { MetadataEntry } from "../types/index.js";
+import { CONFIG } from "./config.js";
+import { loadState, saveState } from "./state.js";
 
 type MaybeLegacy = MetadataEntry | { ig?: MetadataEntry };
 
