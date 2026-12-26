@@ -78,7 +78,7 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         id: yama
         continue-on-error: true
-        uses: juspay/yama@88ed0b9a84073be1b5ef18cdae7be324a188ef0f # v6.1.3
+        uses: juspay/yama@2e42d8b42237bcd21ddedac0268aa6a39370a8fb # v6.1.4
         env:
           LITELLM_BASE_URL: ${{ secrets.LITELLM_BASE_URL }}
           LITELLM_API_KEY: ${{ secrets.LITELLM_API_KEY }}
