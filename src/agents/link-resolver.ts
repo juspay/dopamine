@@ -1,12 +1,12 @@
 import { type NeuroLink } from "@juspay/neurolink";
-import { loadState, saveState } from "../pipeline/state.js";
 import { CONFIG } from "../pipeline/config.js";
-import { assertNotTruncated } from "../utils/generation.js";
 import { makeRefreshGate } from "../pipeline/refresh.js";
-import { sleep, exponentialBackoff } from "../utils/rate-limit.js";
-import { validateAndNormalizeUrl } from "./link-extractor.js";
-import { agreesWithKnownLink, knownLinkFor } from "./link-aliases.js";
+import { loadState, saveState } from "../pipeline/state.js";
+import { assertNotTruncated } from "../utils/generation.js";
+import { exponentialBackoff, sleep } from "../utils/rate-limit.js";
 import { checkUrl } from "../utils/url-check.js";
+import { agreesWithKnownLink, knownLinkFor } from "./link-aliases.js";
+import { validateAndNormalizeUrl } from "./link-extractor.js";
 
 /** Link entry as stored in links_v2.json. */
 interface LinkEntry {

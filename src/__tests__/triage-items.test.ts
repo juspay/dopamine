@@ -1,7 +1,7 @@
 // src/__tests__/triage-items.test.ts
 import { describe, expect, it } from "vitest";
 import type { ClassificationEntry } from "../agents/classifier.js";
-import { type TriageInput, captionsForNonInstagram, runTriage } from "../agents/triage.js";
+import { captionsForNonInstagram, runTriage, type TriageInput } from "../agents/triage.js";
 import type { SourceItem } from "../types/index.js";
 
 const item = (id: string, over: Partial<SourceItem> = {}): SourceItem => ({

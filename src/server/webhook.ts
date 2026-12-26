@@ -1,11 +1,13 @@
+// First, so .env is loaded before any module below reads it, however the imports are ordered.
+import "dotenv/config";
 import express from "express";
 import cron from "node-cron";
+import { runHealthCheck } from "../pipeline/health-check.js";
 import { runFullPipeline } from "../pipeline/runner.js";
-import { runHealthCheck }  from "../pipeline/health-check.js";
-import { getLogger }       from "../utils/logger.js";
+import { getLogger } from "../utils/logger.js";
 
-const app  = express();
-const log  = getLogger({ agent: "webhook" });
+const app = express();
+const log = getLogger({ agent: "webhook" });
 let running = false;
 
 // ---------------------------------------------------------------------------
@@ -76,7 +78,10 @@ app.get("/health", async (_req, res) => {
 
 // Daily 3am cron
 cron.schedule("0 3 * * *", async () => {
-  if (running) { log.info("Cron: pipeline already running, skipping"); return; }
+  if (running) {
+    log.info("Cron: pipeline already running, skipping");
+    return;
+  }
   log.info("Cron: triggering daily pipeline run");
   running = true;
   try {

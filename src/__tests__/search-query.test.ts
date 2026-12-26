@@ -4,7 +4,7 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openSearchDb, vectorToBlob } from "../search/db.js";
-import { type SearchStates, buildSearchRecords, indexRecords } from "../search/indexer.js";
+import { buildSearchRecords, indexRecords, type SearchStates } from "../search/indexer.js";
 import { clampLimit, getVideo, hybridSearch, searchTools, stats, toFtsQuery } from "../search/query.js";
 
 function kb(transcript: string, takeaway: string, topics: string[]) {

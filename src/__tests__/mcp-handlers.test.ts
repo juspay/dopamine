@@ -3,9 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type HandlerDeps, TOOLS, handleToolCall } from "../mcp/handlers.js";
+import { type HandlerDeps, handleToolCall, TOOLS } from "../mcp/handlers.js";
 import { openSearchDb } from "../search/db.js";
-import { type SearchStates, buildSearchRecords, indexRecords } from "../search/indexer.js";
+import { buildSearchRecords, indexRecords, type SearchStates } from "../search/indexer.js";
 import type { AccountEntry } from "../sources/accounts.js";
 
 const states: SearchStates = {

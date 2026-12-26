@@ -1,6 +1,7 @@
 // src/__tests__/config.test.ts
-import { describe, it, expect, vi, afterEach } from "vitest";
+
 import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONFIG } from "../pipeline/config.js";
 
 describe("CONFIG — multi-provider additions", () => {

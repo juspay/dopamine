@@ -1,7 +1,7 @@
 // src/__tests__/source-collector.test.ts
-import { describe, it, expect, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SourceCollector } from "../sources/types.js";
-import type { SourceItem, AcquiredAssets } from "../types/index.js";
+import type { AcquiredAssets, SourceItem } from "../types/index.js";
 
 const item: SourceItem = {
   id: "x_1.mp4",

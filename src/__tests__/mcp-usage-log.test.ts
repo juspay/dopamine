@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { handleToolCall } from "../mcp/handlers.js";
-import { type UsageEntry, createUsageLogger, formatEntry, tallyConfidence } from "../mcp/usage-log.js";
+import { createUsageLogger, formatEntry, tallyConfidence, type UsageEntry } from "../mcp/usage-log.js";
 
 describe("tallyConfidence", () => {
   it("counts each level and always reports all three", () => {

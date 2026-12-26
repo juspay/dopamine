@@ -20,7 +20,10 @@ const CATEGORIES = new Set([
 
 // Mirrors markdown.ts sanitizeDirname: strip everything not [\w\s\-&], then spaces -> underscores.
 function sanitize(name) {
-  return name.replace(/[^\w\s\-&]/g, "").trim().replace(/\s+/g, "_");
+  return name
+    .replace(/[^\w\s\-&]/g, "")
+    .trim()
+    .replace(/\s+/g, "_");
 }
 const VALID_FOLDERS = new Set([...CATEGORIES].map(sanitize));
 
@@ -46,9 +49,7 @@ console.log("=== knowledge_base/ ===");
 cleanup("knowledge_base");
 
 // videos/classified/ uses literal category names (with spaces, &, etc.)
-const VALID_CLASSIFIED = new Set(
-  [...CATEGORIES].map(c => c.replace(/\//g, "-"))
-);
+const VALID_CLASSIFIED = new Set([...CATEGORIES].map((c) => c.replace(/\//g, "-")));
 console.log("\n=== videos/classified/ ===");
 const classifiedDir = "videos/classified";
 if (fs.existsSync(classifiedDir)) {

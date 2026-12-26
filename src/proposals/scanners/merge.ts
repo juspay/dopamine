@@ -1,4 +1,4 @@
-import { capWarnings, laterOf, normalizeRemote, type ActiveRepo, type ScanReport } from "./types.js";
+import { type ActiveRepo, capWarnings, laterOf, normalizeRemote, type ScanReport } from "./types.js";
 
 export interface SourceHealth {
   source: string;

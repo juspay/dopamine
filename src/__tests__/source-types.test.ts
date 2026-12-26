@@ -1,6 +1,6 @@
 // src/__tests__/source-types.test.ts
-import { describe, it, expect } from "vitest";
-import type { SourceItem, AcquiredAssets, SourceKind, ContentType } from "../types/index.js";
+import { describe, expect, it } from "vitest";
+import type { AcquiredAssets, ContentType, SourceItem, SourceKind } from "../types/index.js";
 
 describe("multi-provider source types", () => {
   it("constructs a YouTube SourceItem", () => {

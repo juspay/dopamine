@@ -10,7 +10,7 @@ import path from "node:path";
 import { CONFIG } from "../pipeline/config.js";
 import { loadState, saveState } from "../pipeline/state.js";
 import { loadItemIndex } from "../sources/store.js";
-import type { VideoProperties, SourceItem } from "../types/index.js";
+import type { SourceItem, VideoProperties } from "../types/index.js";
 
 interface ClassificationEntry {
   pk?: string | null;

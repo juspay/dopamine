@@ -5,7 +5,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openSearchDb } from "../search/db.js";
-import { type SearchStates, buildSearchRecords, indexRecords } from "../search/indexer.js";
+import { buildSearchRecords, indexRecords, type SearchStates } from "../search/indexer.js";
 import { getVideo, hybridSearch } from "../search/query.js";
 import type { SourceItem } from "../types/index.js";
 

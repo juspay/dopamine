@@ -1,8 +1,9 @@
 // src/__tests__/piggyback-chrome.test.ts
+
+import { spawn } from "node:child_process";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { spawn } from "node:child_process";
 import { stopChrome, waitForPort } from "../pipeline/piggyback/chrome.js";
 
 const servers: http.Server[] = [];

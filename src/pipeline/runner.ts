@@ -11,6 +11,7 @@ import { runAnalyzerAgent } from "../agents/analyzer.js";
 import { runCatalogAgent } from "../agents/catalog.js";
 import { runClassifierAgent } from "../agents/classifier.js";
 import { runDashboardAgent } from "../agents/dashboard.js";
+import { runDigestAgent } from "../agents/digest.js";
 import { runEnrichmentAgent } from "../agents/enrichment.js";
 import { runImplementerAgent } from "../agents/implementer.js";
 import { runKnowledgeAgent } from "../agents/knowledge.js";
@@ -18,17 +19,15 @@ import { runLinkExtractAgent } from "../agents/link-extractor.js";
 import { runLinkResolverAgent } from "../agents/link-resolver.js";
 import { runMarkdownAgent } from "../agents/markdown.js";
 import { runOrganizerAgent } from "../agents/organizer.js";
-import { runPropertiesAgent } from "../agents/properties.js";
-import { runResearchAgent } from "../agents/researcher.js";
-import { runVerifierAgent } from "../agents/verifier.js";
-
-import { runDigestAgent } from "../agents/digest.js";
 import { runProjectBriefAgent } from "../agents/project-brief.js";
 import { runProjectMapper } from "../agents/project-mapper.js";
+import { runPropertiesAgent } from "../agents/properties.js";
+import { runResearchAgent } from "../agents/researcher.js";
 import { runTriageAgent } from "../agents/triage.js";
+import { runVerifierAgent } from "../agents/verifier.js";
 import { startProxyForAllTraffic } from "../net/egress.js";
 import { CONFIG } from "../pipeline/config.js";
-import { type LaneItem, acquireAll } from "../pipeline/lanes.js";
+import { acquireAll, type LaneItem } from "../pipeline/lanes.js";
 import {
   type AcquireTally,
   acquireHooksFor,
@@ -45,12 +44,12 @@ import { accountRef, loadAccounts } from "../sources/accounts.js";
 import { loadLedger, saveLedger } from "../sources/attempts.js";
 import { backfillAccounts } from "../sources/backfill-accounts.js";
 import {
-  type SourceOutcome,
   alertFailing,
   failedCollectOutcomes,
   failingSources,
   loadAllHealth,
   loadHealth,
+  type SourceOutcome,
   saveHealth,
 } from "../sources/health.js";
 import { igMetadataToSourceItem } from "../sources/instagram/map.js";
@@ -59,7 +58,7 @@ import { loadDoneIds } from "../sources/select.js";
 import { ingestSourceItems, loadItemIndex } from "../sources/store.js";
 import type { MetadataEntry, SourceItem, SourceKind } from "../types/index.js";
 import { getLogger } from "../utils/logger.js";
-import { type StepCounts, resetMetrics } from "../utils/metrics.js";
+import { resetMetrics, type StepCounts } from "../utils/metrics.js";
 import { isAiUnavailable } from "../utils/rate-limit.js";
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 // src/__tests__/vtt.test.ts
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { vttToText } from "../utils/vtt.js";
 
 describe("vttToText", () => {

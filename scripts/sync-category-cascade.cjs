@@ -4,14 +4,19 @@
 // category strings.
 const fs = require("fs");
 
-const c   = JSON.parse(fs.readFileSync("videos/classifications.json", "utf8"));
-const kb  = JSON.parse(fs.readFileSync("videos/knowledge_base.json", "utf8"));
-const a   = JSON.parse(fs.readFileSync("videos/analysis.json", "utf8"));
+const c = JSON.parse(fs.readFileSync("videos/classifications.json", "utf8"));
+const kb = JSON.parse(fs.readFileSync("videos/knowledge_base.json", "utf8"));
+const a = JSON.parse(fs.readFileSync("videos/analysis.json", "utf8"));
 
-let kbUpdated = 0, aUpdated = 0, missing = 0;
+let kbUpdated = 0,
+  aUpdated = 0,
+  missing = 0;
 for (const [filename, classified] of Object.entries(c)) {
   const newCat = classified?.category;
-  if (!newCat) { missing++; continue; }
+  if (!newCat) {
+    missing++;
+    continue;
+  }
   if (kb[filename] && kb[filename].category !== newCat) {
     kb[filename].category = newCat;
     kbUpdated++;

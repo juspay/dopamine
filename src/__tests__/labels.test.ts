@@ -4,10 +4,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   EMPTY_LABELS,
-  LabelPatchSchema,
-  type LabelsFile,
   isEmptyLabel,
   isValidVideoId,
+  LabelPatchSchema,
+  type LabelsFile,
   removeLabel,
   upsertLabel,
 } from "../schemas/label.js";

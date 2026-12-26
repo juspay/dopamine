@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGithubLinkStatus, gradeEvidence, type EvidenceInput, type LinkStatus } from "../proposals/evidence.js";
+import { createGithubLinkStatus, type EvidenceInput, gradeEvidence, type LinkStatus } from "../proposals/evidence.js";
 
 const NOW = new Date("2026-12-10T00:00:00Z");
 const GOOD: LinkStatus = { exists: true, archived: false, license: "MIT", lastCommit: "2026-09-01T00:00:00Z" };

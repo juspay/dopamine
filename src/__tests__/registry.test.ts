@@ -1,5 +1,5 @@
 // src/__tests__/registry.test.ts
-import { describe, it, expect, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../sources/instagram/collector.js", () => ({
   makeInstagramCollector: vi.fn(() => ({ source: "instagram" as const, collect: vi.fn(), acquire: vi.fn() })),

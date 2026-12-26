@@ -4,7 +4,7 @@
 // store them, pick this run's slice, and record how acquiring each one went.
 // Instagram items pass through every function here exactly as they came in.
 import { type AttemptLedger, recordEmpty, recordFailure, recordSuccess } from "../sources/attempts.js";
-import { type HealthFile, type SourceOutcome, failingSources, recordSourceRun } from "../sources/health.js";
+import { failingSources, type HealthFile, recordSourceRun, type SourceOutcome } from "../sources/health.js";
 import { type SelectOptions, selectPending } from "../sources/select.js";
 import { type SourceCollector, SourceUnavailableError } from "../sources/types.js";
 import type { SourceItem, SourceKind } from "../types/index.js";

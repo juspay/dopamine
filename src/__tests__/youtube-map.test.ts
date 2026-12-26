@@ -1,6 +1,6 @@
 // src/__tests__/youtube-map.test.ts
 import { describe, expect, it } from "vitest";
-import { type YtVideoRaw, deriveContentType, mapYtVideo, youtubeId } from "../sources/youtube/map.js";
+import { deriveContentType, mapYtVideo, type YtVideoRaw, youtubeId } from "../sources/youtube/map.js";
 
 describe("deriveContentType", () => {
   it("classifies <= threshold as short_video (boundary included)", () => {

@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { needsClassification, type ClassificationEntry } from "../agents/classifier.js";
+import { describe, expect, it } from "vitest";
+import { type ClassificationEntry, needsClassification } from "../agents/classifier.js";
 
 const entry = (over: Partial<ClassificationEntry> = {}): ClassificationEntry =>
   ({

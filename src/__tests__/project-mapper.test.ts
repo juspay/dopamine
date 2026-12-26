@@ -14,7 +14,7 @@ import {
   runProjectMapper,
 } from "../agents/project-mapper.js";
 import { openSearchDb } from "../search/db.js";
-import { type SearchStates, buildSearchRecords, indexRecords } from "../search/indexer.js";
+import { buildSearchRecords, indexRecords, type SearchStates } from "../search/indexer.js";
 
 /** parseJudgement with every candidate scored into `high`, so these cases
  *  exercise parsing and dedup rather than confidence derivation — that lives in

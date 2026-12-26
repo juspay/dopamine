@@ -76,7 +76,7 @@ async function main() {
       disableTools: true,
       maxTokens: 8192,
       timeout: "120s",
-    } as any)
+    } as any),
   );
 
   // B) PROPOSED — same model, but route to text path with web search
@@ -89,7 +89,7 @@ async function main() {
       enabledToolNames: ["websearchGrounding"],
       maxTokens: 8192,
       timeout: "180s",
-    } as any)
+    } as any),
   );
 
   // C) FALLBACK — text-only model with web search (sanity baseline)
@@ -101,7 +101,7 @@ async function main() {
       enabledToolNames: ["websearchGrounding"],
       maxTokens: 8192,
       timeout: "180s",
-    } as any)
+    } as any),
   );
 
   for (const r of [A, B, C]) {
@@ -121,4 +121,7 @@ async function main() {
   console.log(`C fallback → ${C.ok ? `${C.contentLen} chars, tools=${C.toolsUsed.length}` : "FAIL: " + C.error}`);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

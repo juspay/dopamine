@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildEntryPrompt,
   buildRepoProfile,
   firstParagraph,
-  buildEntryPrompt,
   generateProjectEntry,
   normalizeGeneratedEntry,
   type RepoProfile,

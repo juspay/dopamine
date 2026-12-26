@@ -1,6 +1,7 @@
 // src/pipeline/lanes.ts
-import type { SourceItem, AcquiredAssets, SourceKind } from "../types/index.js";
+
 import type { SourceCollector } from "../sources/types.js";
+import type { AcquiredAssets, SourceItem, SourceKind } from "../types/index.js";
 
 export interface LaneItem {
   item: SourceItem;

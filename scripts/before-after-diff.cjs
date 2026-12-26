@@ -4,10 +4,10 @@
 const fs = require("fs");
 
 function gather() {
-  const c   = JSON.parse(fs.readFileSync("videos/classifications.json", "utf8"));
-  const a   = JSON.parse(fs.readFileSync("videos/analysis.json", "utf8"));
-  const v   = JSON.parse(fs.readFileSync("videos/verifications.json", "utf8"));
-  const r   = JSON.parse(fs.readFileSync("videos/research.json", "utf8"));
+  const c = JSON.parse(fs.readFileSync("videos/classifications.json", "utf8"));
+  const a = JSON.parse(fs.readFileSync("videos/analysis.json", "utf8"));
+  const v = JSON.parse(fs.readFileSync("videos/verifications.json", "utf8"));
+  const r = JSON.parse(fs.readFileSync("videos/research.json", "utf8"));
 
   const cats = {};
   for (const e of Object.values(c)) cats[e?.category || "?"] = (cats[e?.category || "?"] || 0) + 1;
@@ -21,11 +21,13 @@ function gather() {
   const meanConf = confs.reduce((a, b) => a + b, 0) / Math.max(1, confs.length);
 
   const urlStatus = {};
-  for (const e of Object.values(r)) for (const it of (e.items || [])) {
-    urlStatus[it.url_status || "?"] = (urlStatus[it.url_status || "?"] || 0) + 1;
-  }
+  for (const e of Object.values(r))
+    for (const it of e.items || []) {
+      urlStatus[it.url_status || "?"] = (urlStatus[it.url_status || "?"] || 0) + 1;
+    }
 
-  let analysisItems = 0, emptyAnalysis = 0;
+  let analysisItems = 0,
+    emptyAnalysis = 0;
   for (const e of Object.values(a)) {
     const n = e?.actionable_items?.length || 0;
     analysisItems += n;
@@ -71,7 +73,15 @@ if (cmd === "snapshot") {
     const b = before.verificationScores[s] || 0;
     const a = after.verificationScores[s] || 0;
     const delta = a - b;
-    console.log("  " + s.padEnd(25) + " " + String(b).padStart(4) + " -> " + String(a).padStart(4) + (delta !== 0 ? "  (" + (delta > 0 ? "+" : "") + delta + ")" : ""));
+    console.log(
+      "  " +
+        s.padEnd(25) +
+        " " +
+        String(b).padStart(4) +
+        " -> " +
+        String(a).padStart(4) +
+        (delta !== 0 ? "  (" + (delta > 0 ? "+" : "") + delta + ")" : ""),
+    );
   }
   console.log("\nCategory distribution (after):");
   for (const [k, n] of Object.entries(after.categoryDistribution).sort((a, b) => b[1] - a[1])) {

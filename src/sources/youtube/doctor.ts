@@ -10,7 +10,7 @@ import https from "node:https";
 import { execa } from "execa";
 import { resolveEgressAddress } from "../../net/egress.js";
 import type { AccountEntry } from "../accounts.js";
-import { type YoutubeAuthEnv, buildOAuthClient } from "./auth.js";
+import { buildOAuthClient, type YoutubeAuthEnv } from "./auth.js";
 
 export type ProbeStatus = "ok" | "reset" | "timeout" | "dns" | "http_error" | "unreachable";
 

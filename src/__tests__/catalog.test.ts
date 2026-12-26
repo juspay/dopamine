@@ -8,7 +8,7 @@
  * the source exactly.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 
 // Re-implement the pure helpers from catalog.ts so we can unit-test them
 // without needing to mock the entire pipeline/config/state layer.

@@ -1,12 +1,12 @@
 import type { McpToolClient } from "../mcp-client.js";
 import {
+  type ActiveRepo,
   DEFAULT_WINDOW_DAYS,
   errorText,
-  windowStart,
   laterOf,
-  type ActiveRepo,
   type RepoScanner,
   type ScanReport,
+  windowStart,
 } from "./types.js";
 
 const BASE = "/rest/api/1.0/dashboard/pull-requests";

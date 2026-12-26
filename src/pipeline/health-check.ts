@@ -86,7 +86,7 @@ async function checkVideoCounts(): Promise<HealthCheckResult> {
   }
 
   const values = available.map(([, v]) => v);
-  const allMatch = values.every(v => v === values[0]);
+  const allMatch = values.every((v) => v === values[0]);
   if (allMatch) {
     return {
       name: "consistency:video-counts",
@@ -177,7 +177,7 @@ export async function runHealthCheck(): Promise<HealthReport> {
   const checks: HealthCheckResult[] = [];
 
   // 1. State files
-  checks.push(...await checkStateFiles());
+  checks.push(...(await checkStateFiles()));
 
   // 2. Video count consistency
   checks.push(await checkVideoCounts());
@@ -189,8 +189,8 @@ export async function runHealthCheck(): Promise<HealthReport> {
   checks.push(await checkInstagramSession());
 
   // Determine overall status
-  const hasFail = checks.some(c => c.status === "fail");
-  const hasWarn = checks.some(c => c.status === "warn");
+  const hasFail = checks.some((c) => c.status === "fail");
+  const hasWarn = checks.some((c) => c.status === "warn");
   const overall: HealthReport["overall"] = hasFail ? "unhealthy" : hasWarn ? "degraded" : "healthy";
 
   return {

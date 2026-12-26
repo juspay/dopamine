@@ -9,9 +9,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { CONFIG } from "../pipeline/config.js";
 import { loadState } from "../pipeline/state.js";
+import { type Takeaway, takeawayText } from "../schemas/knowledge.js";
 import { loadItemIndex } from "../sources/store.js";
 import type { MetadataEntry, SourceItem, VideoProperties } from "../types/index.js";
-import { takeawayText, type Takeaway } from "../schemas/knowledge.js";
 
 // ---------------------------------------------------------------------------
 // Types

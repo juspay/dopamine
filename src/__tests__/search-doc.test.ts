@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMPOSED_DOC_MAX_CHARS, composeDoc, sha256Hex, type ComposedDocInput } from "../search/doc.js";
+import { COMPOSED_DOC_MAX_CHARS, type ComposedDocInput, composeDoc, sha256Hex } from "../search/doc.js";
 
 const base: ComposedDocInput = {
   title: "T",

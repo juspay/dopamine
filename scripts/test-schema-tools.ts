@@ -44,13 +44,27 @@ async function run(label: string, fn: () => Promise<any>): Promise<RunResult> {
       ok: true,
       ms: Date.now() - t0,
       contentLen: String(r?.content ?? "").length,
-      parsed: (() => { try { return JSON.parse(String(r?.content ?? "{}")); } catch { return null; } })(),
+      parsed: (() => {
+        try {
+          return JSON.parse(String(r?.content ?? "{}"));
+        } catch {
+          return null;
+        }
+      })(),
       toolsUsed: r?.toolsUsed ?? [],
       toolExecutions: r?.toolExecutions ?? [],
     };
   } catch (e: any) {
-    return { label, ok: false, ms: Date.now() - t0, contentLen: 0, parsed: null,
-      toolsUsed: [], toolExecutions: [], error: String(e?.message ?? e) };
+    return {
+      label,
+      ok: false,
+      ms: Date.now() - t0,
+      contentLen: 0,
+      parsed: null,
+      toolsUsed: [],
+      toolExecutions: [],
+      error: String(e?.message ?? e),
+    };
   }
 }
 
@@ -69,7 +83,7 @@ async function main() {
       disableTools: true,
       maxTokens: 4096,
       timeout: "120s",
-    } as any)
+    } as any),
   );
 
   // Y) text model + schema + websearch
@@ -83,7 +97,7 @@ async function main() {
       enabledToolNames: ["websearchGrounding"],
       maxTokens: 4096,
       timeout: "180s",
-    } as any)
+    } as any),
   );
 
   // Z) image-preview + schema + websearch
@@ -97,14 +111,16 @@ async function main() {
       enabledToolNames: ["websearchGrounding"],
       maxTokens: 4096,
       timeout: "180s",
-    } as any)
+    } as any),
   );
 
   for (const r of [X, Y, Z]) {
     console.log("\n" + "=".repeat(80));
     console.log(r.label);
     console.log("=".repeat(80));
-    console.log(`ok=${r.ok}  ms=${r.ms}  contentLen=${r.contentLen}  toolsUsed=${JSON.stringify(r.toolsUsed)}  toolExecutions=${r.toolExecutions.length}`);
+    console.log(
+      `ok=${r.ok}  ms=${r.ms}  contentLen=${r.contentLen}  toolsUsed=${JSON.stringify(r.toolsUsed)}  toolExecutions=${r.toolExecutions.length}`,
+    );
     if (r.error) console.log("ERROR:", r.error);
     if (r.parsed) console.log("PARSED:", JSON.stringify(r.parsed, null, 2));
   }
@@ -117,4 +133,7 @@ async function main() {
   console.log(`Z (image+schema+search) → ok=${Z.ok} parsed=${!!Z.parsed} tools=${Z.toolsUsed.length}`);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

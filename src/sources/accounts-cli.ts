@@ -15,10 +15,10 @@ import { SOURCE_KINDS, type SourceKind } from "../types/index.js";
 import {
   type AccountEntry,
   AccountsFileError,
-  LOGIN_URL,
-  MULTI_ACCOUNT_SOURCES,
   accountRef,
+  LOGIN_URL,
   loadAccounts,
+  MULTI_ACCOUNT_SOURCES,
   nextFreePort,
   parseAccounts,
   signInCommand,

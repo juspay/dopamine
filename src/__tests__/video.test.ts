@@ -1,8 +1,8 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import fs from "node:fs/promises";
-import path from "node:path";
 import os from "node:os";
-import { getVideoFiles, extractPkFromFilename } from "../utils/video.js";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { extractPkFromFilename, getVideoFiles } from "../utils/video.js";
 
 describe("extractPkFromFilename()", () => {
   it("extracts numeric pk from standard filename", () => {

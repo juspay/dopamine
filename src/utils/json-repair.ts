@@ -108,10 +108,19 @@ function extractJsonContent(text: string): string {
   let endChar: string;
 
   if (startObj === -1 && startArr === -1) return text;
-  if (startObj === -1) { start = startArr; endChar = "]"; }
-  else if (startArr === -1) { start = startObj; endChar = "}"; }
-  else if (startObj < startArr) { start = startObj; endChar = "}"; }
-  else { start = startArr; endChar = "]"; }
+  if (startObj === -1) {
+    start = startArr;
+    endChar = "]";
+  } else if (startArr === -1) {
+    start = startObj;
+    endChar = "}";
+  } else if (startObj < startArr) {
+    start = startObj;
+    endChar = "}";
+  } else {
+    start = startArr;
+    endChar = "]";
+  }
 
   const openChar = text[start];
   let depth = 0;
@@ -162,8 +171,6 @@ export function safeJsonParse<T = unknown>(raw: string): T {
     console.error("[json-repair] Failed to parse even after repair.");
     console.error("[json-repair] Raw response (first 500 chars):", raw.slice(0, 500));
     console.error("[json-repair] Repaired text (first 500 chars):", repaired.slice(0, 500));
-    throw new Error(
-      `JSON parse failed after repair: ${err instanceof Error ? err.message : String(err)}`
-    );
+    throw new Error(`JSON parse failed after repair: ${err instanceof Error ? err.message : String(err)}`);
   }
 }

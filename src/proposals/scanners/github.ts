@@ -1,11 +1,11 @@
 import {
+  type ActiveRepo,
   DEFAULT_WINDOW_DAYS,
   errorText,
-  windowStart,
   laterOf,
-  type ActiveRepo,
   type RepoScanner,
   type ScanReport,
+  windowStart,
 } from "./types.js";
 
 const PAGE_SIZE = 100;

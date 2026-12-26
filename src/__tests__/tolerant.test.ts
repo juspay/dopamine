@@ -1,10 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { tolerantOutput } from "../schemas/tolerant.js";
-import { ClassificationSchema } from "../schemas/classification.js";
+import { describe, expect, it } from "vitest";
 import { AnalysisSchema } from "../schemas/analysis.js";
+import { ClassificationSchema } from "../schemas/classification.js";
 import { KnowledgeSchema } from "../schemas/knowledge.js";
-import { VerificationReportSchema } from "../schemas/verification.js";
 import { LinksSchema } from "../schemas/links.js";
+import { tolerantOutput } from "../schemas/tolerant.js";
+import { VerificationReportSchema } from "../schemas/verification.js";
 
 describe("tolerantOutput", () => {
   it("coerces top-level null string → '' and keeps enums strict (classification)", () => {

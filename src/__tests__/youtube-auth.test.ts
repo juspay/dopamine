@@ -1,6 +1,6 @@
 // src/__tests__/youtube-auth.test.ts
 import { describe, expect, it } from "vitest";
-import { type YoutubeAuthEnv, buildOAuthClient, parseAuthArgs } from "../sources/youtube/auth.js";
+import { buildOAuthClient, parseAuthArgs, type YoutubeAuthEnv } from "../sources/youtube/auth.js";
 
 const valid: YoutubeAuthEnv = { clientId: "id", clientSecret: "secret", refreshToken: "refresh" };
 

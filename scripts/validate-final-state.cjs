@@ -2,17 +2,25 @@
 const fs = require("fs");
 
 const cat = JSON.parse(fs.readFileSync("videos/catalog.json", "utf8"));
-const c   = JSON.parse(fs.readFileSync("videos/classifications.json", "utf8"));
-const kb  = JSON.parse(fs.readFileSync("videos/knowledge_base.json", "utf8"));
-const a   = JSON.parse(fs.readFileSync("videos/analysis.json", "utf8"));
-const r   = JSON.parse(fs.readFileSync("videos/research.json", "utf8"));
-const v   = JSON.parse(fs.readFileSync("videos/verifications.json", "utf8"));
+const c = JSON.parse(fs.readFileSync("videos/classifications.json", "utf8"));
+const kb = JSON.parse(fs.readFileSync("videos/knowledge_base.json", "utf8"));
+const a = JSON.parse(fs.readFileSync("videos/analysis.json", "utf8"));
+const r = JSON.parse(fs.readFileSync("videos/research.json", "utf8"));
+const v = JSON.parse(fs.readFileSync("videos/verifications.json", "utf8"));
 
 const CATEGORIES = new Set([
-  "Tech & Coding", "AI & Machine Learning", "UI/UX Design",
-  "Business & Marketing", "Education", "Finance",
-  "Interior Design & Home", "Food & Cooking", "Travel & Lifestyle",
-  "Fitness & Health", "Entertainment & Comedy", "Other",
+  "Tech & Coding",
+  "AI & Machine Learning",
+  "UI/UX Design",
+  "Business & Marketing",
+  "Education",
+  "Finance",
+  "Interior Design & Home",
+  "Food & Cooking",
+  "Travel & Lifestyle",
+  "Fitness & Health",
+  "Entertainment & Comedy",
+  "Other",
 ]);
 
 let errors = 0;
@@ -30,7 +38,8 @@ if (badCats.size > 0) {
 }
 
 console.log("\n=== 2. Category sync (classifications -> kb, analysis) ===");
-let kbMismatch = 0, aMismatch = 0;
+let kbMismatch = 0,
+  aMismatch = 0;
 for (const [k, e] of Object.entries(c)) {
   const newCat = e?.category;
   if (kb[k] && kb[k].category !== newCat) kbMismatch++;
@@ -59,7 +68,7 @@ for (const e of Object.values(v)) {
   verStatus[s] = (verStatus[s] || 0) + 1;
   if (typeof e?.confidence === "number") confs.push(e.confidence);
 }
-for (const [k, n] of Object.entries(verStatus).sort((a,b) => b[1]-a[1])) {
+for (const [k, n] of Object.entries(verStatus).sort((a, b) => b[1] - a[1])) {
   console.log("  " + n + " " + k);
 }
 const mean = confs.reduce((a, b) => a + b, 0) / confs.length;
@@ -68,7 +77,7 @@ console.log("  Mean confidence: " + mean.toFixed(2) + "/10");
 console.log("\n=== 5. Category distribution ===");
 const cats = {};
 for (const e of Object.values(c)) cats[e?.category || "?"] = (cats[e?.category || "?"] || 0) + 1;
-for (const [k, n] of Object.entries(cats).sort((a,b) => b[1]-a[1])) {
+for (const [k, n] of Object.entries(cats).sort((a, b) => b[1] - a[1])) {
   console.log("  " + n.toString().padStart(3) + " " + k);
 }
 

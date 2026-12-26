@@ -13,7 +13,7 @@ for (const [f, x] of empties) {
   byCategory[cat] = (byCategory[cat] ?? 0) + 1;
 }
 console.log("\nBy category:");
-for (const [k, v] of Object.entries(byCategory).sort((a,b) => b[1] - a[1])) console.log("  " + v + " " + k);
+for (const [k, v] of Object.entries(byCategory).sort((a, b) => b[1] - a[1])) console.log("  " + v + " " + k);
 
 const targetCats = new Set(["Tech & Coding", "AI & Machine Learning", "Business & Marketing", "UI/UX Design"]);
 console.log("\n=== Still-empty in TECH categories — should these have items? ===");

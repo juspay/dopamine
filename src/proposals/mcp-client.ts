@@ -80,7 +80,7 @@ export async function openMcp(spec: McpSpec): Promise<McpToolClient> {
       return res.tools.map((t) => t.name);
     },
     async call(name, args) {
-      let res;
+      let res: Awaited<ReturnType<typeof client.callTool>>;
       try {
         res = await client.callTool({ name, arguments: args }, undefined, { timeout: callTimeoutMs });
       } catch (e) {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseBrief } from "../agents/project-brief.js";
 import { CONFIDENCE_HIGH_Z, parseJudgement } from "../agents/project-mapper.js";
-import { deriveTitle } from "../dashboard/title.js";
 import { thinReasonFor } from "../dashboard/data-builder.js";
+import { deriveTitle } from "../dashboard/title.js";
 import { briefSourceCount, isExploratoryAction } from "../schemas/brief.js";
 
 /** parseJudgement with every candidate scored into `high`, so these cases

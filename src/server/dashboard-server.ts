@@ -1,11 +1,11 @@
-import express from "express";
-import compression from "compression";
-import path from "node:path";
 import fs from "node:fs/promises";
-import { LabelPatchSchema, isEmptyLabel, isValidVideoId, removeLabel, upsertLabel } from "../schemas/label.js";
+import path from "node:path";
+import compression from "compression";
+import express from "express";
+import { isEmptyLabel, isValidVideoId, LabelPatchSchema, removeLabel, upsertLabel } from "../schemas/label.js";
 import { loadLabels, saveLabels } from "./labels-store.js";
-import { createRateLimit } from "./rate-limit.js";
 import { registerProposalRoutes } from "./proposals-routes.js";
+import { createRateLimit } from "./rate-limit.js";
 
 const app = express();
 

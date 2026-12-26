@@ -2,8 +2,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CONFIG } from "../pipeline/config.js";
-import { addAccount, formatAccountList } from "../sources/accounts-cli.js";
 import { AccountsFileError, legacyAccounts } from "../sources/accounts.js";
+import { addAccount, formatAccountList } from "../sources/accounts-cli.js";
 import type { SourceKind } from "../types/index.js";
 
 const home = os.homedir();

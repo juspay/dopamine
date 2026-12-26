@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PageDriver } from "../pipeline/x-harvest/capture.js";
-import { type XBrowser, harvest, harvestXAccount } from "../pipeline/x-harvest/harvester.js";
+import { harvest, harvestXAccount, type XBrowser } from "../pipeline/x-harvest/harvester.js";
 import { type AccountEntry, signInCommand } from "../sources/accounts.js";
 
 const main: AccountEntry = { source: "x", id: "main", profileDir: "/p/main", port: 9456 };
