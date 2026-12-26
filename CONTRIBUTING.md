@@ -245,6 +245,25 @@ The project uses TypeScript strict mode. The pre-commit hook runs `npm run build
 npm run build
 ```
 
+### What the pre-commit hook runs
+
+The hook runs lint-staged, the build, and then only the tests the commit can affect (`vitest related` on the staged
+files). CI runs the full suite on every pull request.
+
+The full suite runs at commit time when the import graph cannot show what a staged file affects: anything that is not
+a `.ts` file under `src/` or `web/src/lib/` (`package.json`, the lockfile, config files, `.husky/`, `scripts/`, shell
+and JSON files, ...), test setup files and fixtures, a deleted or renamed file, and a few files listed in
+`src/scripts/precommit-plan.ts`. Markdown in the repository root, `docs/` and `.github/` needs no tests.
+
+If a new test reads or runs a file by path instead of importing it, add that file to the list in
+`src/scripts/precommit-plan.ts`.
+
+To force the full suite for one commit:
+
+```bash
+PRECOMMIT_FULL_TESTS=1 git commit
+```
+
 ### Running a Single Pipeline Step
 
 Use `START_STEP` and `END_STEP` environment variables to isolate a step:
