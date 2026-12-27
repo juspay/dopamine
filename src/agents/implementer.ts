@@ -18,6 +18,7 @@ import path from "node:path";
 import { execa } from "execa";
 import { CONFIG } from "../pipeline/config.js";
 import { loadState, saveState } from "../pipeline/state.js";
+import { childEnv } from "../proposals/implement/spawn-agent.js";
 import type { AnalysisEntry } from "./analyzer.js";
 import type { ResearchEntry } from "./researcher.js";
 
@@ -28,6 +29,17 @@ const COMMAND_TIMEOUT_MS = parseInt(process.env.COMMAND_TIMEOUT_MS ?? "30000", 1
 
 /** Auto-cleanup sandbox dirs older than this many days (default 7). Override via SANDBOX_MAX_AGE_DAYS. */
 const SANDBOX_MAX_AGE_DAYS = parseInt(process.env.SANDBOX_MAX_AGE_DAYS ?? "7", 10);
+
+/** Where toolchains and certificates are. A setup command gets these besides the basics in childEnv. */
+const TOOL_ENV = [
+  "JAVA_HOME",
+  "PYENV_ROOT",
+  "RUSTUP_HOME",
+  "NVM_DIR",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+  "NODE_EXTRA_CA_CERTS",
+];
 
 /** Result for a single implementation attempt. */
 export interface ImplementationItemResult {
@@ -139,6 +151,8 @@ export function blockedReason(command: string): string | null {
  * folder is Node's own prefix (/opt/homebrew), and PNPM_HOME, BUN_INSTALL and the like arrive
  * as absolute paths into the real home. Every tool home is pointed inside the sandbox, so a
  * global install lands there and goes when the sandbox is cleaned.
+ *
+ * Only named variables are passed on: the pipeline's own environment holds its keys and tokens.
  */
 export function sandboxEnv(cwd: string): NodeJS.ProcessEnv {
   const at = (p: string) => path.join(cwd, p);
@@ -146,7 +160,7 @@ export function sandboxEnv(cwd: string): NodeJS.ProcessEnv {
   const pnpmHome = at(".pnpm-home");
   const bun = at(".bun");
   return {
-    ...process.env,
+    ...childEnv(process.env, TOOL_ENV),
     HOME: cwd,
     NODE_ENV: "development",
     NPM_CONFIG_PREFIX: globalNpm,
@@ -194,6 +208,7 @@ export async function runCommand(command: string, cwd: string, timeoutMs = COMMA
     reject: false,
     detached: true, // its own process group, so the whole tree can be killed
     env: sandboxEnv(cwd),
+    extendEnv: false, // execa otherwise adds the whole of process.env back
   });
 
   let timedOut = false;
