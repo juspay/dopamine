@@ -10,7 +10,11 @@ reaches you instead of waiting in the dashboard.
    `videos/digest_state.json`), ranked by verification × implementability ×
    usefulness. Top `DIGEST_TOP_N` (default 15). Zero new videos → **no push**.
    A push holds about 3 KB of text. Items that do not fit are left out of that
-   push, stay queued and lead the next one.
+   push, stay queued and lead the next one. A video saved under two usernames
+   counts once: one copy is picked, and once either is sent the other is left
+   out. A copy skipped for having nothing to say was not sent: the state file
+   records it as skipped, so it does not hide the other copy even if it gains
+   content later.
 2. **Compose** — one Gemini call writes a headline plus one punchy line per
    item. If the model call fails, a mechanical fallback (title + first
    takeaway) is used — the digest never dies from an LLM hiccup. Reel URLs are
