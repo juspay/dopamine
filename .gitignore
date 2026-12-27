@@ -54,6 +54,18 @@ videos/*.bak
 videos/*.bak.*
 videos/smoke-test-*.json
 
+# Local undo copies made by the data scripts, and local run records
+videos/*.before-*
+videos/before-*/
+videos/duplicates-*/
+videos/*.jsonl
+/search.db
+
+# Per-machine copies of agent tooling
+.github/agents/
+.github/hooks/
+.github/skills/
+
 # Claude Code harness artifacts (worktrees, etc.)
 .claude/
 
