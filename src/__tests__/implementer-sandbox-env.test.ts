@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { blockedReason, runCommand } from "../agents/implementer.js";
 
 const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "impl-env-")));
@@ -66,6 +66,35 @@ describe("the environment a setup command gets", () => {
     const r = await runCommand("command -v node && command -v npm", dir, 10_000);
     expect(r.exit_code).toBe(0);
   });
+});
+
+describe("variables of the pipeline's own environment", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    "FAKE_TOKEN_FOR_TEST",
+    "INSTAGRAM_PASSWORD",
+    "YOUTUBE_REFRESH_TOKEN",
+    "LANGFUSE_SECRET_KEY",
+    "PIGGYBACK_ALERT_WEBHOOK",
+  ])("does not give %s to a setup command", async (name) => {
+    vi.stubEnv(name, "made-up-value");
+    const r = await runCommand(`printf '%s' "$${name}"`, dir, 10_000);
+    expect(r.exit_code).toBe(0);
+    expect(r.stdout).toBe("");
+  });
+
+  it.each(["JAVA_HOME", "PYENV_ROOT", "RUSTUP_HOME", "NVM_DIR", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"])(
+    "keeps %s, which tools need to run",
+    async (name) => {
+      const value = path.join(dir, "made-up-location");
+      vi.stubEnv(name, value);
+      const r = await runCommand(`printf '%s' "$${name}"`, dir, 10_000);
+      expect(r.stdout).toBe(value);
+    },
+  );
 });
 
 describe("system package managers", () => {
