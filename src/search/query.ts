@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { mediaKey } from "../utils/instagram-id.js";
 import { blobToVector } from "./db.js";
 import { cosineSim, rrfMerge } from "./rank.js";
 
@@ -167,11 +168,14 @@ export function hybridSearch(
 
   const wanted = opts.accounts ? new Set(opts.accounts) : undefined;
   const hits: SearchHit[] = [];
+  const shown = new Set<string>();
   for (const { id, score } of merged) {
+    if (shown.has(mediaKey(id))) continue;
     const hit = hydrateHit(db, id, score);
     if (!hit) continue;
     if (!passesFilters(hit, opts, wanted)) continue;
     hits.push(hit);
+    shown.add(mediaKey(id));
     if (hits.length >= limit) break;
   }
   return { mode: usedSemantic ? "hybrid" : "fts_only", hits };

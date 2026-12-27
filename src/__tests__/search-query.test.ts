@@ -246,3 +246,38 @@ describe("hybridSearch account filter", () => {
     expect(hybridSearch(db, "zebra", null, { limit: 10 }).hits.every((h) => h.id.startsWith("main_"))).toBe(true);
   });
 });
+
+describe("hybridSearch with one video saved under two usernames", () => {
+  const media = "1".repeat(19);
+
+  function add(id: string, text: string, accounts: string[] = []) {
+    db.prepare(
+      "INSERT INTO videos (id, title, category, creator, accounts) VALUES (?, 'T', 'Tech & Coding', 'x', ?)",
+    ).run(id, JSON.stringify(accounts));
+    db.prepare("INSERT INTO videos_fts (id, title, transcript) VALUES (?, 'T', ?)").run(id, text);
+  }
+
+  it("returns the best ranked copy only, and fills the limit with other videos", () => {
+    add(`a_${media}`, "quokka quokka quokka");
+    add(`b_${media}`, "quokka quokka quokka");
+    add("other_1", `quokka ${"filler ".repeat(50)}`);
+    const hits = hybridSearch(db, "quokka", null, { limit: 2 }).hits.map((h) => h.id);
+    expect(hits).toHaveLength(2);
+    expect(hits[0].endsWith(media)).toBe(true);
+    expect(hits[1]).toBe("other_1");
+  });
+
+  it("keeps the copy that passes the account filter", () => {
+    add(`a_${media}`, "quokka quokka quokka", ["youtube:main"]);
+    add(`b_${media}`, `quokka ${"filler ".repeat(50)}`, ["youtube:work"]);
+    const hits = hybridSearch(db, "quokka", null, { accounts: ["youtube:work"] }).hits;
+    expect(hits.map((h) => h.id)).toEqual([`b_${media}`]);
+  });
+
+  it("keeps X posts and different media ids separate", () => {
+    const ids = [`a_${media}`, `x_${media}`, `a_${"2".repeat(19)}`];
+    for (const id of ids) add(id, "quokka");
+    const hits = hybridSearch(db, "quokka", null).hits.map((h) => h.id);
+    expect(hits.sort()).toEqual(ids.sort());
+  });
+});

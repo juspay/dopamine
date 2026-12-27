@@ -176,7 +176,14 @@ export function mergeFiles(files: Files, map: Map<string, string>): Files {
     ideas_state: (v) => ({ ...(v as Json), written: [...new Set((v as { written: string[] }).written.map(pairKey))] }),
     labels: (v) => ({ ...(v as Json), labels: byId((v as { labels: Json }).labels) }),
     project_briefs: deepLists,
-    digest_state: deepLists,
+    // A merged id counts as skipped only if none of its copies was digested any other way.
+    digest_state: (v) => {
+      const { digestedIds, skippedIds } = v as { digestedIds: string[]; skippedIds?: string[] };
+      const out = deepLists(v) as { skippedIds?: string[] };
+      const skipped = new Set(skippedIds);
+      const other = new Set(digestedIds.filter((id) => !skipped.has(id)).map(to));
+      return out.skippedIds ? { ...out, skippedIds: out.skippedIds.filter((id) => !other.has(id)) } : out;
+    },
     proposal_archive: deepLists,
   };
   return Object.fromEntries(Object.entries(files).map(([f, v]) => [f, (special[f] ?? byId)(v)]));

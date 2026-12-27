@@ -11,6 +11,7 @@ import { CONFIG } from "../pipeline/config.js";
 import { type Digest, DigestSchema } from "../schemas/digest.js";
 import { hasSearchSchema, openSearchDb } from "../search/db.js";
 import { assertNotTruncated } from "../utils/generation.js";
+import { mediaKey } from "../utils/instagram-id.js";
 import { safeJsonParse } from "../utils/json-repair.js";
 import { exponentialBackoff } from "../utils/rate-limit.js";
 
@@ -36,6 +37,8 @@ export interface DigestCandidate {
 
 export interface DigestState {
   digestedIds: string[];
+  /** The digested ids that had nothing to say when marked, so were never sent. Older state files lack it. */
+  skippedIds?: string[];
   lastDigestAt: string;
 }
 
@@ -75,7 +78,7 @@ export interface DigestSelection {
   skippedIds: string[];
 }
 
-export function selectCandidates(db: DatabaseSync, digestedIds: Set<string>, topN: number): DigestSelection {
+function loadCandidates(db: DatabaseSync): DigestCandidate[] {
   const rows = db
     .prepare(
       "SELECT id, title, category, taken_at, source_url, verification, implementability, usefulness, takeaways_json FROM videos",
@@ -83,28 +86,49 @@ export function selectCandidates(db: DatabaseSync, digestedIds: Set<string>, top
     .all() as unknown as CandidateRow[];
   const toolStmt = db.prepare("SELECT name FROM tools WHERE video_id = ? LIMIT 3");
 
-  const fresh = rows
-    .filter((r) => !digestedIds.has(r.id))
-    .map(
-      (r): DigestCandidate => ({
-        id: r.id,
-        title: r.title,
-        category: r.category,
-        takenAt: r.taken_at,
-        sourceUrl: r.source_url,
-        verification: r.verification,
-        implementability: r.implementability,
-        usefulness: r.usefulness,
-        takeaways: JSON.parse(r.takeaways_json) as string[],
-        toolNames: (toolStmt.all(r.id) as unknown as { name: string }[]).map((t) => t.name),
-      }),
-    );
+  return rows.map(
+    (r): DigestCandidate => ({
+      id: r.id,
+      title: r.title,
+      category: r.category,
+      takenAt: r.taken_at,
+      sourceUrl: r.source_url,
+      verification: r.verification,
+      implementability: r.implementability,
+      usefulness: r.usefulness,
+      takeaways: JSON.parse(r.takeaways_json) as string[],
+      toolNames: (toolStmt.all(r.id) as unknown as { name: string }[]).map((t) => t.name),
+    }),
+  );
+}
 
+export function selectCandidates(
+  db: DatabaseSync,
+  digestedIds: Set<string>,
+  topN: number,
+  markedSkipped: ReadonlySet<string> = new Set(),
+): DigestSelection {
+  const all = loadCandidates(db);
+  // One video can be stored under two usernames. A skipped copy was never sent, so it must not hide the other one.
+  // An id without that record counts as skipped while it has nothing to say.
+  const unsent = new Set([...markedSkipped, ...all.filter((c) => !hasDigestContent(c)).map((c) => c.id)]);
+  const sentKeys = new Set([...digestedIds].filter((id) => !unsent.has(id)).map(mediaKey));
+  const fresh = all.filter((c) => !digestedIds.has(c.id) && !sentKeys.has(mediaKey(c.id)));
+
+  const picked = new Set<string>();
   const items = fresh
     .filter(hasDigestContent)
     .sort((a, b) => rankScore(b) - rankScore(a) || b.takenAt.localeCompare(a.takenAt))
+    .filter((c) => {
+      const key = mediaKey(c.id);
+      if (picked.has(key)) return false;
+      picked.add(key);
+      return true;
+    })
     .slice(0, topN);
-  const skippedIds = fresh.filter((c) => !hasDigestContent(c)).map((c) => c.id);
+  // A silent copy is not marked while its twin has something to say, so it can still be the copy that is sent.
+  const sayable = new Set(all.filter(hasDigestContent).map((c) => mediaKey(c.id)));
+  const skippedIds = fresh.filter((c) => !hasDigestContent(c) && !sayable.has(mediaKey(c.id))).map((c) => c.id);
   return { items, skippedIds };
 }
 
@@ -252,6 +276,10 @@ export function resolvePushKey(
 
 export type LoadedDigestState = { kind: "absent" } | { kind: "ok"; state: DigestState } | { kind: "corrupt" };
 
+function isOptionalIdList(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every((id) => typeof id === "string"));
+}
+
 export function parseDigestState(raw: string): DigestState | null {
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -260,7 +288,8 @@ export function parseDigestState(raw: string): DigestState | null {
       parsed !== null &&
       Array.isArray((parsed as DigestState).digestedIds) &&
       (parsed as DigestState).digestedIds.every((id) => typeof id === "string") &&
-      typeof (parsed as DigestState).lastDigestAt === "string"
+      typeof (parsed as DigestState).lastDigestAt === "string" &&
+      isOptionalIdList((parsed as DigestState).skippedIds)
     ) {
       return parsed as DigestState;
     }
@@ -397,9 +426,16 @@ function neurolinkGenerate(neurolink: NeuroLink): GenerateFn {
   };
 }
 
-async function markDigested(statePath: string, existing: DigestState, ids: string[], at: string): Promise<void> {
+async function markDigested(
+  statePath: string,
+  existing: DigestState,
+  sentIds: string[],
+  skippedIds: string[],
+  at: string,
+): Promise<void> {
   await saveDigestState(statePath, {
-    digestedIds: [...existing.digestedIds, ...ids],
+    digestedIds: [...existing.digestedIds, ...sentIds, ...skippedIds],
+    skippedIds: [...(existing.skippedIds ?? []), ...skippedIds],
     lastDigestAt: at,
   });
 }
@@ -438,8 +474,10 @@ async function resolveDigestState(db: DatabaseSync, statePath: string, now: () =
     return null;
   }
   if (loaded.kind === "absent") {
-    const allIds = (db.prepare("SELECT id FROM videos").all() as unknown as { id: string }[]).map((r) => r.id);
-    await saveDigestState(statePath, { digestedIds: allIds, lastDigestAt: now() });
+    const all = loadCandidates(db);
+    const allIds = all.map((c) => c.id);
+    const skippedIds = all.filter((c) => !hasDigestContent(c)).map((c) => c.id);
+    await saveDigestState(statePath, { digestedIds: allIds, skippedIds, lastDigestAt: now() });
     console.log(`  Bootstrap: seeded ${allIds.length} existing video(s) as digested; nothing to send.`);
     return null;
   }
@@ -464,7 +502,7 @@ function openSearchDbForDigest(dbPath: string): DatabaseSync | null {
 /** Nothing sendable this run — persist content-less skips so they never resurface. */
 async function markSkippedOnly(statePath: string, existing: DigestState, skippedIds: string[]): Promise<void> {
   if (skippedIds.length > 0) {
-    await markDigested(statePath, existing, skippedIds, existing.lastDigestAt);
+    await markDigested(statePath, existing, [], skippedIds, existing.lastDigestAt);
   }
   console.log("  No new learnings since last digest — no push.");
 }
@@ -492,7 +530,8 @@ export async function runDigestAgent(neurolink: NeuroLink | null, overrides: Dig
     if (existing === null) return;
 
     const digested = new Set(existing.digestedIds);
-    const { items, skippedIds } = selectCandidates(db, digested, overrides.topN ?? CONFIG.DIGEST_TOP_N);
+    const topN = overrides.topN ?? CONFIG.DIGEST_TOP_N;
+    const { items, skippedIds } = selectCandidates(db, digested, topN, new Set(existing.skippedIds));
     if (skippedIds.length > 0) {
       console.log(`  Skipping ${skippedIds.length} new video(s) with no extracted knowledge.`);
     }
@@ -512,7 +551,8 @@ export async function runDigestAgent(neurolink: NeuroLink | null, overrides: Dig
 
     // Sent items are marked ONLY after a confirmed delivery (roll-forward);
     // content-less skipped ids are marked alongside so they never resurface.
-    await markDigested(statePath, existing, [...sent.items.map((i) => i.id), ...skippedIds], now());
+    const sentIds = sent.items.map((i) => i.id);
+    await markDigested(statePath, existing, sentIds, skippedIds, now());
     console.log(`  Digest pushed: ${sent.items.length} learning(s) — "${sent.digest.headline}"`);
     if (sent.items.length < items.length) {
       console.log(`  ${items.length - sent.items.length} learning(s) did not fit this push — they lead the next one.`);

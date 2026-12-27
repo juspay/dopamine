@@ -18,6 +18,7 @@ import {
   selectCandidates,
 } from "../agents/digest.js";
 import { loadState } from "../pipeline/state.js";
+import { mergeFiles } from "../scripts/merge-rounded-ids.js";
 import { openSearchDb } from "../search/db.js";
 import { buildSearchRecords, indexRecords, type SearchStates } from "../search/indexer.js";
 
@@ -121,6 +122,124 @@ describe("selectCandidates", () => {
     const { items, skippedIds } = selectCandidates(db, new Set(), 10);
     expect(skippedIds).toEqual(["d_4"]);
     expect(items.map((c) => c.id)).not.toContain("d_4");
+  });
+});
+
+describe("one video saved under two usernames", () => {
+  const media = "1".repeat(19);
+  const first = `a_${media}`;
+  const second = `b_${media}`;
+
+  function add(id: string, takeaways: string[]) {
+    db.prepare(
+      "INSERT INTO videos (id, title, category, creator, takeaways_json) VALUES (?, 'T', 'Tech & Coding', 'x', ?)",
+    ).run(id, JSON.stringify(takeaways));
+  }
+
+  const copies = (ids: string[]) => ids.filter((id) => id.endsWith(media));
+
+  async function run(digestedIds: string[], maxMessageBytes?: number): Promise<string[]> {
+    const statePath = path.join(tmpDir, "digest_state.json");
+    await fs.writeFile(statePath, JSON.stringify({ digestedIds, lastDigestAt: "x" }));
+    await runDigestAgent(null, {
+      dbPath: path.join(tmpDir, "search.db"),
+      statePath,
+      pushKey: "k",
+      maxMessageBytes,
+      fetchFn: async () => new Response("ok", { status: 200 }),
+      pushUrl: "http://test/notify",
+    });
+    return (await loadState<DigestState | null>(statePath, null))?.digestedIds ?? [];
+  }
+
+  it("picks one copy", () => {
+    add(first, ["say it"]);
+    add(second, ["say it"]);
+    const { items } = selectCandidates(db, new Set(), 10);
+    expect(copies(items.map((c) => c.id))).toHaveLength(1);
+  });
+
+  it("treats a video as sent once either copy is digested", () => {
+    add(first, ["say it"]);
+    add(second, ["say it"]);
+    const { items, skippedIds } = selectCandidates(db, new Set([second]), 10);
+    expect(copies(items.map((c) => c.id))).toEqual([]);
+    expect(copies(skippedIds)).toEqual([]);
+  });
+
+  it("leaves both copies undigested when the chosen one does not fit the push", async () => {
+    add(first, ["say it"]);
+    add(second, ["say it"]);
+    const state = await run([], 1);
+    expect(state).toContain("a_1");
+    expect(copies(state)).toEqual([]);
+    expect(copies(await run(["a_1", "b_2", "c_3", "d_4"]))).toHaveLength(1);
+  });
+
+  it("does not let a copy with nothing to say hide the other", async () => {
+    add(first, []);
+    add(second, ["say it"]);
+    // Not marked while the other copy is still waiting to be sent.
+    expect(copies(await run([], 1))).toEqual([]);
+    // Already marked by an earlier run: the other copy is still sent.
+    const { items } = selectCandidates(db, new Set([first]), 10);
+    expect(copies(items.map((c) => c.id))).toEqual([second]);
+  });
+
+  it("does not count a skipped copy as sent after it gains content", async () => {
+    add(first, []);
+    const statePath = path.join(tmpDir, "digest_state.json");
+    await fs.writeFile(statePath, JSON.stringify({ digestedIds: ["a_1", "b_2", "c_3", "d_4"], lastDigestAt: "x" }));
+    let status = 200;
+    const messages: string[] = [];
+    const agent = () =>
+      runDigestAgent(null, {
+        dbPath: path.join(tmpDir, "search.db"),
+        statePath,
+        pushKey: "k",
+        fetchFn: async (_url, init) => {
+          if (status === 200) messages.push(String(init?.body));
+          return new Response("ok", { status });
+        },
+        pushUrl: "http://test/notify",
+      });
+    await agent(); // the first copy has nothing to say: skipped
+    add(second, ["say it"]);
+    status = 500;
+    await agent(); // the second copy is not delivered
+    db.prepare("UPDATE videos SET takeaways_json = ? WHERE id = ?").run(JSON.stringify(["say it now"]), first);
+    status = 200;
+    await agent();
+    await agent();
+    expect(messages).toHaveLength(1);
+    const state = await loadState<DigestState | null>(statePath, null);
+    expect(copies(state?.digestedIds ?? []).sort()).toEqual([first, second]);
+  });
+
+  it("records copies with nothing to say when it first seeds the state", async () => {
+    add(first, []);
+    const statePath = path.join(tmpDir, "digest_state.json");
+    await runDigestAgent(null, { dbPath: path.join(tmpDir, "search.db"), statePath, pushKey: "k" });
+    const state = await loadState<DigestState | null>(statePath, null);
+    expect(state?.skippedIds?.sort()).toEqual([first, "d_4"]);
+  });
+
+  it("does not record a merged id as skipped when one of its copies was not", () => {
+    const merged = mergeFiles(
+      { digest_state: { digestedIds: ["sent", "empty", "alone"], skippedIds: ["empty", "alone"], lastDigestAt: "x" } },
+      new Map([
+        ["sent", "one"],
+        ["empty", "one"],
+      ]),
+    );
+    expect(merged.digest_state).toEqual({ digestedIds: ["one", "alone"], skippedIds: ["alone"], lastDigestAt: "x" });
+  });
+
+  it("keeps X posts separate", () => {
+    add(`x_${media}`, ["say it"]);
+    add(first, ["say it"]);
+    const { items } = selectCandidates(db, new Set([`x_${media}`]), 10);
+    expect(copies(items.map((c) => c.id))).toEqual([first]);
   });
 });
 
