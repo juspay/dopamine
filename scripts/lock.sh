@@ -21,15 +21,25 @@
 # newest lock would leave the others behind for stale-lock recovery to clean up.
 _DOPAMINE_LOCKS=()
 
-# 0 when <pid> is alive. A pid we may not signal (EPERM) counts as alive, the same rule as src/pipeline/lock.ts.
+# 0 when <pid> is alive. The owner is dead only when the system says so ("No such process"). Every other answer
+# counts as alive: a pid we may not signal (EPERM, the same rule as src/pipeline/lock.ts), and a check that could
+# not run at all (no new process on a loaded machine gives an empty answer). Calling a live owner dead lets a
+# second run in; calling a dead one alive only costs a skipped run, and the next caller checks again.
 # A live pid whose start time differs from the lock's recorded owner_lstart is a REUSED pid: not alive.
 # Locks without owner_lstart (older ones) and a ps that cannot tell fall back to the pid alone.
 _dopamine_pid_alive() {
   local pid="$1" lockdir="$2" err recorded current
-  if ! err="$(kill -0 "$pid" 2>&1)"; then
+  # No pid to ask about (the release path reads a lock that may have none): nothing is alive.
+  # The same for ten digits or more: the highest pid is 99999 on macOS and at most 4194304 on Linux, far below.
+  case "$pid" in ''|*[!0-9]*|??????????*) return 1 ;; esac
+  # The text of the error is matched, so it is asked for in the C locale. The command substitution is a subshell:
+  # the locale change ends with it.
+  if ! err="$(LC_ALL=C; LANGUAGE=C; kill -0 "$pid" 2>&1)"; then
     case "$err" in
+      *"No such process"*) return 1 ;;
       *"not permitted"*) ;;
-      *) return 1 ;;
+      *) printf 'lock.sh: could not check whether pid %s is alive (%s); treating %s as held\n' \
+           "$pid" "${err:-no answer}" "$lockdir" >&2 ;;
     esac
   fi
   recorded=""
