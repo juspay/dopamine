@@ -184,6 +184,70 @@ describe("pid reuse: the owner's start time (N3)", () => {
   });
 });
 
+// The caller's own bash replaces the kill builtin with a function (a function wins over a builtin), so the answer
+// of the liveness check is chosen by the test. The recorded owner is a pid that does not exist.
+describe('shell liveness check: dead only on "No such process"', () => {
+  const judged = async (kill: string, env: Record<string, string> = {}) => {
+    const l = path.join(dir, "l");
+    fs.mkdirSync(l);
+    fs.writeFileSync(path.join(l, "pid"), "999999999");
+    const r = await execa(
+      "bash",
+      [
+        "-c",
+        `. "${LOCK_SH}"; ${kill}; acquire_lock "${l}" && echo got || echo busy; echo "pid=$(cat "${l}/pid")"; echo "after=\${LC_ALL:-unset}"`,
+      ],
+      { reject: false, env },
+    );
+    return { out: r.stdout, err: r.stderr, pid: /^pid=(.*)$/m.exec(r.stdout)?.[1] };
+  };
+  it("a check that could not run (no answer) leaves the owner alive, and says so", async () => {
+    const r = await judged("kill() { return 1; }");
+    expect(r.out).toContain("busy");
+    expect(r.pid).toBe("999999999");
+    expect(r.err).toContain("could not check whether pid 999999999 is alive (no answer)");
+  });
+  it("an answer it does not know leaves the owner alive, and repeats the answer", async () => {
+    const r = await judged('kill() { echo "kill: something else" >&2; return 1; }');
+    expect(r.out).toContain("busy");
+    expect(r.err).toContain("(kill: something else)");
+  });
+  it("not permitted is alive, without a message", async () => {
+    const r = await judged('kill() { echo "kill: (999999999) - Operation not permitted" >&2; return 1; }');
+    expect(r.out).toContain("busy");
+    expect(r.err).not.toContain("could not check");
+  });
+  it("no such process is dead: the lock is reclaimed", async () => {
+    const r = await judged('kill() { echo "kill: (999999999) - No such process" >&2; return 1; }');
+    expect(r.out).toContain("got");
+    expect(r.pid).not.toBe("999999999");
+    expect(r.err).not.toContain("could not check");
+  });
+  it("the real kill calls a pid that does not exist dead", async () => {
+    expect((await judged(":")).out).toContain("got");
+  });
+  it("asks in the C locale and leaves the caller's locale as it was", async () => {
+    const r = await judged('kill() { echo "asked in $LC_ALL" >&2; return 1; }', { LC_ALL: "xx_XX.UTF-8" });
+    expect(r.err).toContain("(asked in C)");
+    expect(r.out).toContain("after=xx_XX.UTF-8");
+  });
+  it("a pid of ten digits or more is no process: the lock is reclaimed without asking", async () => {
+    const l = path.join(dir, "l");
+    fs.mkdirSync(l);
+    fs.writeFileSync(path.join(l, "pid"), "99999999999999999999");
+    const r = await shell(`kill() { echo asked >&2; return 0; }; acquire_lock "${l}" && echo got || echo busy`);
+    expect(r.stdout).toContain("got");
+    expect(r.stderr).not.toContain("asked");
+  });
+  it("release still removes an adopted lock that has no pid", async () => {
+    const l = path.join(dir, "l");
+    fs.mkdirSync(l);
+    const r = await shell(`printf '%s' "$$" > "${l}/runner_pid"; _DOPAMINE_LOCKS=("${l}"); _release_locks`);
+    expect(r.exitCode).toBe(0);
+    expect(fs.existsSync(l)).toBe(false);
+  });
+});
+
 describe("shell reclaim writes its own owner (M1) and old behaviour stays", () => {
   it("a reclaimed lock holds the reclaimer's live pid and a start time", async () => {
     const l = path.join(dir, "l");
@@ -302,10 +366,24 @@ describe("two winners (N2)", () => {
       for (const c of procs) c.kill("SIGKILL");
     }, 90_000);
     const results = await Promise.all(kids).finally(() => clearTimeout(bound));
-    expect(fs.existsSync(viol), `two holders at once (${kind}, ${state}, trial ${n})`).toBe(false);
+    // What a failure needs to be explained: the lock's files as they stand now and every caller's error output.
+    const report = () => {
+      const files = fs.existsSync(l)
+        ? fs.readdirSync(l).map((f) => {
+            try {
+              return `${f}=${fs.readFileSync(path.join(l, f), "utf8").trim()}`;
+            } catch {
+              return `${f}=(unreadable)`;
+            }
+          })
+        : ["(no lock directory)"];
+      const callers = results.map((r, i) => `caller pid ${procs[i]?.pid} exit ${r.code}: ${r.err.trim() || "-"}`);
+      return `(${kind}, ${state}, trial ${n})\nlock files: ${files.join(", ") || "(empty)"}\n${callers.join("\n")}`;
+    };
+    expect(fs.existsSync(viol), `two holders at once ${report()}`).toBe(false);
     for (const r of results) {
-      expect(r.err).not.toMatch(/No such file/);
-      expect(r.code).toBe(0);
+      expect(r.err, `a caller lost the lock directory ${report()}`).not.toMatch(/No such file/);
+      expect(r.code, `a caller failed ${report()}`).toBe(0);
     }
   };
 
