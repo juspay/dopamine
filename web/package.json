@@ -14,14 +14,14 @@
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.1",
-    "@sveltejs/kit": "^3.5.0",
-    "@sveltejs/vite-plugin-svelte": "^7.3.2",
-    "svelte": "^5.59.2",
-    "svelte-check": "^4.7.8",
+    "@sveltejs/kit": "^3.5.3",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.1",
     "typescript": "^6.0.3",
-    "vite": "^8.4.1"
+    "vite": "^8.4.5"
   },
   "dependencies": {
-    "@juspay/svelte-ui-components": "^4.62.9"
+    "@juspay/svelte-ui-components": "^4.65.1"
   }
 }
