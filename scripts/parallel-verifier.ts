@@ -111,6 +111,9 @@ function buildPrompt(filename: string, analysis: any, research: any, implementat
   parts.push(
     `   NOTE: workflows/techniques that can't be mechanically tested are still "verified_useful" or "partially_verified" if URLs are live.`,
   );
+  parts.push(
+    `   A licence does not change the score. Where the evidence shows the licence of a tool or repository, name it in that item's notes, and say so when it does not allow commercial use.`,
+  );
   parts.push(`2. summary: 1-3 sentence recommendation`);
   parts.push(
     `3. item_results: one entry per actionable item with item_name, research_summary, implementation_result, is_url_live, notes`,

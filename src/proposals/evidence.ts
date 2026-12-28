@@ -33,6 +33,10 @@ const MAX_CLAIM_LENGTH = 120;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RECENT_MS = 365 * DAY_MS;
 const VERIFIED = "verified_useful";
+const NO_LICENSE_NAME = "unknown";
+// SPDX ids of licences that allow company use without further terms. Anything else, such as a
+// noncommercial or source-available licence, needs a person to read it first.
+const COMPANY_USE_LICENSES = new Set(["mit", "apache-2.0", "bsd-2-clause", "bsd-3-clause", "isc", "mpl-2.0"]);
 
 const CLAIM_RE =
   /(?<![\w,.])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s?(?:seconds|sec|times|ms|mb|gb|x|×|%|s|k|m)(?![A-Za-z0-9_])/gi;
@@ -71,8 +75,18 @@ function extractClaims(takeaways: string[]): string[] {
   return [...claims];
 }
 
+function allowsCompanyUse(license: string | undefined): boolean {
+  return license !== undefined && COMPANY_USE_LICENSES.has(license.trim().toLowerCase());
+}
+
+/** The licence as shown in a note. GitHub reports NOASSERTION for a licence file it cannot name. */
+function licenseName(license: string | undefined): string {
+  const name = license?.trim() ?? "";
+  return name === "" || name.toUpperCase() === "NOASSERTION" ? NO_LICENSE_NAME : name;
+}
+
 function isTierA(s: LinkStatus, now: Date): boolean {
-  if (!s.exists || s.archived === true || !s.license || !s.lastCommit) return false;
+  if (!s.exists || s.archived === true || !allowsCompanyUse(s.license) || !s.lastCommit) return false;
   const t = Date.parse(s.lastCommit);
   if (Number.isNaN(t)) return false;
   // A date in the future is bad data, not activity; one day of slack allows for clock and time zone skew.
@@ -80,9 +94,11 @@ function isTierA(s: LinkStatus, now: Date): boolean {
 }
 
 /**
- * Grade the evidence behind a learning. A: a live, unarchived, licensed repo with a
- * commit in the last 365 days. B: verified by the verifier, or a live link. C: neither,
- * and only then are numeric claims listed as unverified.
+ * Grade the evidence behind a learning. A: a live, unarchived repo with a commit in the
+ * last 365 days and a licence that allows company use. B: verified by the verifier, or a
+ * live link; a live repo under any other or no known licence stays here, with a note that
+ * names the licence, repeated as an unverified claim. C: neither, and only then are numeric
+ * claims listed as unverified.
  */
 export async function gradeEvidence(input: EvidenceInput, deps: EvidenceDeps): Promise<EvidenceGrade> {
   const links = usableLinks(input.links);
@@ -92,6 +108,7 @@ export async function gradeEvidence(input: EvidenceInput, deps: EvidenceDeps): P
   let anyLive = false;
   let failed = false;
   let tierA = false;
+  const otherLicenses = new Set<string>();
   for (const url of links.slice(0, MAX_LINKS)) {
     let status: LinkStatus;
     try {
@@ -105,13 +122,22 @@ export async function gradeEvidence(input: EvidenceInput, deps: EvidenceDeps): P
       tierA = true;
       break;
     }
+    if (status.exists && !allowsCompanyUse(status.license)) otherLicenses.add(licenseName(status.license));
   }
   if (failed) notes.push("link check failed");
+  const licenceNote =
+    !tierA && otherLicenses.size > 0
+      ? `licence: ${[...otherLicenses].join(", ")}, check before company use`
+      : undefined;
+  if (licenceNote) notes.push(licenceNote);
   const note = notes.length ? notes.join("; ") : undefined;
   const withNote = (g: EvidenceGrade): EvidenceGrade => (note ? { ...g, note } : g);
 
   if (tierA) return withNote({ tier: "A", unverifiedClaims: [] });
-  if (input.verificationScore === VERIFIED || anyLive) return withNote({ tier: "B", unverifiedClaims: [] });
+  if (input.verificationScore === VERIFIED || anyLive) {
+    // The note is not stored with a proposal; the claims are, and they reach the reader and the implementer.
+    return withNote({ tier: "B", unverifiedClaims: licenceNote ? [licenceNote] : [] });
+  }
   return withNote({ tier: "C", unverifiedClaims: extractClaims(input.takeaways) });
 }
 

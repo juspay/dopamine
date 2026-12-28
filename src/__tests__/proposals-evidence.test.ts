@@ -148,6 +148,56 @@ describe("gradeEvidence", () => {
     expect(g.tier).toBe("B");
   });
 
+  it.each(["MIT", "Apache-2.0", "apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "ISC", "MPL-2.0"])(
+    "grades a recent repo under %s A, with no licence note",
+    async (license) => {
+      const g = await gradeEvidence(input({ links: ["https://github.com/a/b"] }), {
+        linkStatus: async () => ({ ...GOOD, license }),
+        now: NOW,
+      });
+      expect(g).toEqual({ tier: "A", unverifiedClaims: [] });
+    },
+  );
+
+  it.each([
+    ["a noncommercial licence", "PolyForm-Noncommercial-1.0.0", "PolyForm-Noncommercial-1.0.0"],
+    ["a copyleft licence", "AGPL-3.0", "AGPL-3.0"],
+    ["a licence GitHub cannot name", "NOASSERTION", "unknown"],
+    ["no licence", undefined, "unknown"],
+  ])("grades a recent repo under %s B and names the licence", async (_name, license, shown) => {
+    const text = `licence: ${shown}, check before company use`;
+    const g = await gradeEvidence(input({ links: ["https://github.com/a/b"], takeaways: ["2x faster"] }), {
+      linkStatus: async () => ({ ...GOOD, license }),
+      now: NOW,
+    });
+    expect(g).toEqual({ tier: "B", unverifiedClaims: [text], note: text });
+  });
+
+  it("keeps A and drops the licence note when a later link allows company use", async () => {
+    const g = await gradeEvidence(input({ links: ["https://github.com/a/nc", "https://github.com/a/ok"] }), {
+      linkStatus: async (u) => (u.endsWith("nc") ? { ...GOOD, license: "PolyForm-Noncommercial-1.0.0" } : GOOD),
+      now: NOW,
+    });
+    expect(g).toEqual({ tier: "A", unverifiedClaims: [] });
+  });
+
+  it("names each other licence once, next to an earlier note", async () => {
+    const g = await gradeEvidence(
+      input({
+        links: ["https://github.com/a/1", "https://github.com/a/2", "https://github.com/a/3", "https://x.io/4"],
+      }),
+      {
+        linkStatus: async (u) => {
+          if (u.endsWith("4")) throw new Error("x");
+          return { ...GOOD, license: u.endsWith("3") ? "BUSL-1.1" : "SSPL-1.0" };
+        },
+        now: NOW,
+      },
+    );
+    expect(g.tier).toBe("B");
+    expect(g.note).toBe("link check failed; licence: SSPL-1.0, BUSL-1.1, check before company use");
+  });
+
   it("filters, dedupes and caps links", async () => {
     const calls: string[] = [];
     const links = [
